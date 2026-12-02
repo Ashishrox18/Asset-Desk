@@ -130,7 +130,7 @@ def route_intent_deterministically(req: CopilotChatRequest) -> CopilotToolCall:
 
     # 5. Devices needing data-quality attention
     if any(k in lower for k in ("data-quality", "data quality", "flagged", "issues", "attention")):
-        if "warranty" not in lower:
+        if "warranty" not in lower and "warranties" not in lower:
             if "device" in lower or "show" in lower or "find" in lower:
                 return CopilotToolCall(
                     tool="search_devices",

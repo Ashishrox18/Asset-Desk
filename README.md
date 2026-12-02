@@ -17,12 +17,12 @@ Blindly overwriting source data hides underlying operational mistakes, while let
 ## 2. Key Features
 
 - **Operations Overview Dashboard:** Live PostgreSQL/SQLite metrics for Total Assets, In Use, In Stock, In Repair, Retired, open data-quality issues, expired/expiring warranties, country distribution chart, and recent updates.
-- **Inventory Catalog (Search, Filter, Sort, Pagination):** Server-side search across `asset_tag`, `serial_number`, `model`, `manufacturer`, `assigned_to`, and `country`; dropdown filters by country, status, device type, and quality state; sortable columns and pagination.
-- **Device Detail & Validated Editor:** Slide-over drawer showing complete hardware attributes, warranty risk status, per-device quality findings, change audit history, unsaved-edits guard, and strict date/cost/status validation.
-- **Deterministic Data Quality Engine:** Idempotently runs 10 validation rules on startup and on every edit/approval (`missing_serial_number`, `duplicate_serial_number`, `inconsistent_country`, `inconsistent_status`, `inconsistent_manufacturer`, `invalid_date_format`, `warranty_before_purchase`, `invalid_cost`, `missing_assigned_user`, `unexpected_assigned_user`).
-- **Human-Approved AI Review Workspace:** Grouped issues by severity and type, AI proposal diff view (`original -> suggested`), concise rationale, clearly labeled heuristic confidence indicator, explicit `Approve` / `Reject` actions, safe bulk approval confirmation, and staleness detection.
-- **Warranty Tracking View:** Dedicated tabs for expired hardware contracts and warranties expiring within 90 days.
-- **Audit Log & System Settings:** Immutable audit log of imports, manual device edits, AI suggestion generation, approvals, and rejections.
+- **Asset Operations Copilot:** Context-aware natural-language assistant backed by 9 validated backend tools (`get_asset_summary`, `search_devices`, `get_device_details`, `get_data_quality_summary`, `get_data_quality_issues`, `get_warranty_summary`, `get_expiring_warranties`, `explain_device_issue`, `create_correction_suggestion`)—never executes raw SQL, never alters devices directly, and routes repair proposals into the human approval queue.
+- **Inventory Catalog (Search, Filter, Sort, Pagination):** Server-side search across `asset_tag`, `serial_number`, `model`, `manufacturer`, `assigned_to`, and `country`; dropdown filters by country, status, device type, warranty state, and quality state; sortable columns and pagination.
+- **Device Detail & Validated Editor:** Slide-over drawer showing complete hardware attributes, warranty risk status, per-device quality findings, change audit history, one-click **"Ask Copilot"** launch, unsaved-edits guard, and strict date/cost/status validation.
+- **Data Quality Command Center & Paginated AI Review Queue:** Actionable clickable metrics (`Total Open`, `Critical`, `Dup. Serials`, `Missing Serials`, `Country Variants`, `Invalid Warranty`, `Resolved`, `Awaiting Review`), paginated review queue (`page`, `page_size`, `review_status`, `issue_type`, `search`), diff preview, and explicit `Approve` / `Reject` actions.
+- **Warranty Intelligence View:** Five real categories (`Expired`, `Expiring 90d`, `Healthy`, `Invalid Date Relationship`, `Missing / Non-ISO Date`).
+- **Structured Audit History:** Distinguishes `AI Approval` vs `Manual Edit` with `Timestamp`, `Asset Tag`, `Field Changed`, `Previous Value`, `New Value`, and `Actor`.
 
 ---
 
