@@ -21,8 +21,22 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
 
     database_url: str = "sqlite:///./asset_desk.db"
-    csv_data_path: str = str(Path(__file__).resolve().parents[3] / "data" / "devices_setA.csv")
+    csv_data_path: str = ""
     auto_import_on_startup: bool = True
+
+    @property
+    def resolved_csv_path(self) -> Path:
+        if self.csv_data_path.strip():
+            return Path(self.csv_data_path)
+        for candidate in (
+            Path.cwd() / "data" / "devices_setA.csv",
+            Path.cwd().parent / "data" / "devices_setA.csv",
+            Path(__file__).resolve().parents[3] / "data" / "devices_setA.csv",
+            Path(__file__).resolve().parents[2] / "data" / "devices_setA.csv",
+        ):
+            if candidate.exists():
+                return candidate
+        return Path("data/devices_setA.csv")
 
     ai_provider: Literal["mock", "gemini"] = "mock"
     gemini_api_key: str = ""
