@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 from math import ceil
+from typing import Literal
 
 from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session
@@ -9,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.constants import STATUS_ALIASES
 from app.models.device import Device
 from app.models.quality import DataQualityIssue
+
+WarrantyState = Literal["expired", "expiring_soon", "active", "unknown"]
 
 SORT_COLUMN_MAP = {
     "asset_tag": Device.asset_tag,
@@ -25,7 +28,7 @@ SORT_COLUMN_MAP = {
 }
 
 
-def compute_warranty_state(warranty_end_parsed: date | None, today: date | None = None) -> str:
+def compute_warranty_state(warranty_end_parsed: date | None, today: date | None = None) -> WarrantyState:
     if warranty_end_parsed is None:
         return "unknown"
     ref = today or date.today()

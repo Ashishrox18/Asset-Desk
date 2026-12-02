@@ -19,6 +19,7 @@ from app.core.constants import (
 from app.core.errors import NotFoundError
 from app.models.device import Device
 from app.models.quality import DataQualityIssue
+from app.schemas.quality import DataQualityIssueResponse, IssueGroupSummary, IssueListResponse
 from app.services.audit import record_audit_event
 from app.services.csv_import import parse_flexible_date, parse_strict_iso_date
 
@@ -325,7 +326,7 @@ def list_quality_issues(
     severity: str | None = None,
     issue_type: str | None = None,
     asset_tag: str | None = None,
-) -> dict[str, object]:
+) -> IssueListResponse:
     stmt = select(DataQualityIssue)
     if resolution_status and resolution_status != "all":
         stmt = stmt.where(DataQualityIssue.resolution_status == resolution_status)
@@ -339,7 +340,6 @@ def list_quality_issues(
     stmt = stmt.order_by(DataQualityIssue.asset_tag.asc(), DataQualityIssue.field_name.asc())
     items = list(db.scalars(stmt).all())
 
-    # Group summaries across the current filter scope (or all open when viewing open)
     type_counts: Counter[tuple[str, str]] = Counter()
     sev_counts: Counter[str] = Counter()
     for item in items:
@@ -347,7 +347,8 @@ def list_quality_issues(
         sev_counts[item.severity] += 1
 
     grouped_by_type = [
-        {"issue_type": itype, "severity": sev, "count": cnt} for (itype, sev), cnt in type_counts.most_common()
+        IssueGroupSummary(issue_type=itype, severity=sev, count=cnt)
+        for (itype, sev), cnt in type_counts.most_common()
     ]
     grouped_by_severity = [
         {"severity": sev, "count": sev_counts.get(sev, 0)}
@@ -355,12 +356,12 @@ def list_quality_issues(
         if sev_counts.get(sev, 0) > 0
     ]
 
-    return {
-        "items": items,
-        "total": len(items),
-        "grouped_by_type": grouped_by_type,
-        "grouped_by_severity": grouped_by_severity,
-    }
+    return IssueListResponse(
+        items=[DataQualityIssueResponse.model_validate(item) for item in items],
+        total=len(items),
+        grouped_by_type=grouped_by_type,
+        grouped_by_severity=grouped_by_severity,
+    )
 
 
 def resolve_issue_manually(

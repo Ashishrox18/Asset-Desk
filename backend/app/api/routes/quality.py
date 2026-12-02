@@ -28,14 +28,13 @@ def read_issues(
     asset_tag: str | None = Query(default=None, max_length=32),
     db: Session = Depends(get_db),
 ) -> IssueListResponse:
-    result = list_quality_issues(
+    return list_quality_issues(
         db,
         resolution_status=resolution_status,
         severity=severity,
         issue_type=issue_type,
         asset_tag=asset_tag,
     )
-    return IssueListResponse(**result)
 
 
 @router.post("/scan", response_model=dict[str, int])

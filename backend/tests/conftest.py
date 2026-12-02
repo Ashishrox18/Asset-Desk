@@ -2,13 +2,14 @@
 
 from collections.abc import Generator
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-import app.models  # noqa: F401
+from app import models as _models  # noqa: F401
 from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db
@@ -51,14 +52,18 @@ def client(tmp_path: Path) -> Generator[TestClient, None, None]:
             db.close()
 
     def override_settings() -> Settings:
-        return Settings(
-            _env_file=None,
-            database_url=f"sqlite:///{db_file}",
-            csv_data_path=str(CSV_PATH),
-            auto_import_on_startup=False,
-            ai_provider="mock",
-            gemini_api_key="",
-            groq_api_key="",
+        settings_cls = cast(Any, Settings)
+        return cast(
+            Settings,
+            settings_cls(
+                _env_file=None,
+                database_url=f"sqlite:///{db_file}",
+                csv_data_path=str(CSV_PATH),
+                auto_import_on_startup=False,
+                ai_provider="mock",
+                gemini_api_key="",
+                groq_api_key="",
+            ),
         )
 
     app = create_app()

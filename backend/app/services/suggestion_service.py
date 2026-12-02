@@ -37,7 +37,21 @@ def _build_device_patch(field_name: str, suggested_value: str | None) -> DeviceU
         return DeviceUpdateRequest(cost=float(suggested_value))
     if field_name == "assigned_to":
         return DeviceUpdateRequest(assigned_to=suggested_value or None)
-    return DeviceUpdateRequest(**{field_name: suggested_value})
+    if field_name == "country":
+        return DeviceUpdateRequest(country=suggested_value)
+    if field_name == "status":
+        return DeviceUpdateRequest(status=suggested_value)
+    if field_name == "manufacturer":
+        return DeviceUpdateRequest(manufacturer=suggested_value)
+    if field_name == "purchase_date":
+        return DeviceUpdateRequest(purchase_date=suggested_value)
+    if field_name == "warranty_end":
+        return DeviceUpdateRequest(warranty_end=suggested_value)
+    if field_name == "serial_number":
+        return DeviceUpdateRequest(serial_number=suggested_value)
+    if field_name == "device_type":
+        return DeviceUpdateRequest(device_type=suggested_value)
+    raise ValidationAppError(f"Field '{field_name}' cannot be patched via AI suggestion.")
 
 
 async def generate_ai_suggestions(

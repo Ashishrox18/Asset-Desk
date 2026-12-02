@@ -3,12 +3,13 @@
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Any, cast
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
-import app.models  # noqa: F401
+from app import models as _models  # noqa: F401
 from app.api.routes import audit, dashboard, devices, health, quality, suggestions
 from app.core.config import get_settings
 from app.core.errors import (
@@ -63,8 +64,8 @@ def create_app() -> FastAPI:
         allow_headers=["Content-Type", "Authorization"],
     )
 
-    application.add_exception_handler(AppError, app_error_handler)
-    application.add_exception_handler(RequestValidationError, validation_error_handler)
+    application.add_exception_handler(AppError, cast(Any, app_error_handler))
+    application.add_exception_handler(RequestValidationError, cast(Any, validation_error_handler))
     application.add_exception_handler(Exception, generic_error_handler)
 
     application.include_router(health.router, prefix="/api")
