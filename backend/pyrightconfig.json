@@ -1,6 +1,8 @@
 {
-  "include": ["app", "tests"],
+  "include": ["app", "tests", "alembic"],
   "extraPaths": ["."],
-  "pythonVersion": "3.12",
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.13",
   "typeCheckingMode": "basic"
 }
