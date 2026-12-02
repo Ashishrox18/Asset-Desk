@@ -70,9 +70,17 @@ async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
 
 
 async def validation_error_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
-    errors = exc.errors()
-    first = errors[0] if errors else {}
-    loc = ".".join(str(x) for x in first.get("loc", []))
+    raw_errors = exc.errors()
+    safe_errors = [
+        {
+            "loc": [str(part) for part in err.get("loc", [])],
+            "msg": str(err.get("msg", "Invalid value")),
+            "type": str(err.get("type", "value_error")),
+        }
+        for err in raw_errors
+    ]
+    first = safe_errors[0] if safe_errors else {}
+    loc = ".".join(first.get("loc", []))
     msg = first.get("msg", "Invalid request parameters.")
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -80,7 +88,7 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
             "error": {
                 "code": "VALIDATION_ERROR",
                 "message": f"{loc}: {msg}" if loc else msg,
-                "details": {"errors": errors},
+                "details": {"errors": safe_errors},
             }
         },
     )
