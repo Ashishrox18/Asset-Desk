@@ -19,6 +19,7 @@ from app.services.suggestion_service import (
     bulk_approve_suggestions,
     generate_ai_suggestions,
     list_ai_suggestions,
+    list_paginated_suggestions_queue,
     reject_ai_suggestion,
 )
 
@@ -38,6 +39,25 @@ def read_suggestions(
 ) -> list[AISuggestionResponse]:
     rows = list_ai_suggestions(db, review_status=review_status, asset_tag=asset_tag)
     return [AISuggestionResponse.model_validate(r) for r in rows]
+
+
+@router.get("/queue")
+def read_suggestions_queue(
+    review_status: Literal["pending", "approved", "rejected", "stale", "all"] = Query(default="pending"),
+    issue_type: str | None = Query(default=None, max_length=64),
+    search: str | None = Query(default=None, max_length=32),
+    page: int = Query(default=1, ge=1, le=500),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    return list_paginated_suggestions_queue(
+        db,
+        review_status=review_status,
+        issue_type=issue_type,
+        search=search,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.post("", response_model=GenerateSuggestionsResponse)

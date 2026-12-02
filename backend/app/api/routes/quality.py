@@ -11,6 +11,10 @@ from app.schemas.quality import (
     IssueListResponse,
     ResolveIssueRequest,
 )
+from app.services.copilot_tools import (
+    get_data_quality_command_summary,
+    get_warranty_overview,
+)
 from app.services.data_quality import (
     list_quality_issues,
     reconcile_data_quality_issues,
@@ -18,6 +22,18 @@ from app.services.data_quality import (
 )
 
 router = APIRouter(prefix="/data-quality", tags=["data-quality"])
+
+
+@router.get("/summary", response_model=dict[str, int])
+def read_quality_summary(db: Session = Depends(get_db)) -> dict[str, int]:
+    """Return actionable Data Quality Command Center metrics."""
+    return get_data_quality_command_summary(db)
+
+
+@router.get("/warranty-summary", response_model=dict[str, int])
+def read_warranty_summary(db: Session = Depends(get_db)) -> dict[str, int]:
+    """Return real DB warranty lifecycle and anomaly counts."""
+    return get_warranty_overview(db)
 
 
 @router.get("/issues", response_model=IssueListResponse)

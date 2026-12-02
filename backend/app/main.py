@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import models as _models  # noqa: F401
-from app.api.routes import audit, dashboard, devices, health, quality, suggestions
+from app.api.routes import audit, copilot, dashboard, devices, health, quality, suggestions
 from app.core.config import get_settings
 from app.core.errors import (
     AppError,
@@ -73,6 +73,7 @@ def create_app() -> FastAPI:
     application.include_router(dashboard.router, prefix="/api")
     application.include_router(quality.router, prefix="/api")
     application.include_router(suggestions.router, prefix="/api")
+    application.include_router(copilot.router, prefix="/api")
     application.include_router(audit.router, prefix="/api")
 
     return application

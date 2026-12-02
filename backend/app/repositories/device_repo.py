@@ -91,6 +91,14 @@ def list_devices(
             Device.warranty_end_parsed.is_not(None),
             Device.warranty_end_parsed > today + timedelta(days=90),
         )
+    elif warranty_state == "missing_or_invalid":
+        stmt = stmt.where(Device.warranty_end_parsed.is_(None))
+    elif warranty_state == "invalid_relationship":
+        invalid_rel_tags = select(DataQualityIssue.asset_tag).where(
+            DataQualityIssue.issue_type == "warranty_before_purchase",
+            DataQualityIssue.resolution_status == "open",
+        )
+        stmt = stmt.where(Device.asset_tag.in_(invalid_rel_tags))
 
     if has_open_issues is True:
         issue_tags = select(DataQualityIssue.asset_tag).where(DataQualityIssue.resolution_status == "open")

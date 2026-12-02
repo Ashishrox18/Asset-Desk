@@ -1,15 +1,16 @@
 """Human-approved AI suggestion workflow service."""
 
 import logging
+from math import ceil
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError, ConflictError, NotFoundError, ValidationAppError
 from app.db.base import utc_now
 from app.models.quality import AISuggestion, DataQualityIssue
-from app.schemas.device import DeviceUpdateRequest
+from app.schemas.device import DeviceUpdateRequest, PaginationMeta
 from app.schemas.quality import (
     AISuggestionResponse,
     GenerateSuggestionsRequest,
@@ -160,6 +161,46 @@ def list_ai_suggestions(
         stmt = stmt.where(AISuggestion.asset_tag == asset_tag)
     stmt = stmt.order_by(AISuggestion.created_at.desc(), AISuggestion.asset_tag.asc())
     return list(db.scalars(stmt).all())
+
+
+def list_paginated_suggestions_queue(
+    db: Session,
+    *,
+    review_status: str | None = "pending",
+    issue_type: str | None = None,
+    search: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict[str, object]:
+    """Return paginated, filterable AI suggestions queue beyond the first 10 records."""
+    stmt = select(AISuggestion)
+    if review_status and review_status != "all":
+        stmt = stmt.where(AISuggestion.review_status == review_status)
+    if search and search.strip():
+        stmt = stmt.where(AISuggestion.asset_tag.ilike(f"%{search.strip()}%"))
+    if issue_type and issue_type.strip():
+        matching_issue_ids = select(DataQualityIssue.id).where(DataQualityIssue.issue_type == issue_type.strip())
+        stmt = stmt.where(AISuggestion.issue_id.in_(matching_issue_ids))
+
+    total_items = int(db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+    total_pages = max(1, ceil(total_items / page_size)) if total_items else 1
+
+    rows = list(
+        db.scalars(
+            stmt.order_by(AISuggestion.created_at.desc(), AISuggestion.id.asc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+    )
+    return {
+        "items": [AISuggestionResponse.model_validate(r) for r in rows],
+        "pagination": PaginationMeta(
+            page=page,
+            page_size=page_size,
+            total_items=total_items,
+            total_pages=total_pages,
+        ),
+    }
 
 
 def approve_ai_suggestion(

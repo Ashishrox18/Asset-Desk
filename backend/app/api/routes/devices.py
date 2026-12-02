@@ -33,7 +33,8 @@ def read_devices(
     country: str | None = Query(default=None, max_length=64),
     status: str | None = Query(default=None, max_length=32),
     device_type: str | None = Query(default=None, max_length=32),
-    warranty_state: Literal["expired", "expiring_soon", "active"] | None = Query(default=None),
+    warranty_state: Literal["expired", "expiring_soon", "active", "missing_or_invalid", "invalid_relationship"]
+    | None = Query(default=None),
     has_open_issues: bool | None = Query(default=None),
     sort_by: Literal[
         "asset_tag",

@@ -347,8 +347,7 @@ def list_quality_issues(
         sev_counts[item.severity] += 1
 
     grouped_by_type = [
-        IssueGroupSummary(issue_type=itype, severity=sev, count=cnt)
-        for (itype, sev), cnt in type_counts.most_common()
+        IssueGroupSummary(issue_type=itype, severity=sev, count=cnt) for (itype, sev), cnt in type_counts.most_common()
     ]
     grouped_by_severity = [
         {"severity": sev, "count": sev_counts.get(sev, 0)}
