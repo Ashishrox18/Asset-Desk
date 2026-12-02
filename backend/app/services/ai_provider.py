@@ -41,10 +41,17 @@ class ProviderResult:
 
 def _strip_json_fences(raw_text: str) -> str:
     cleaned = raw_text.strip()
+    # Strip Qwen/thinking-model <think>...</think> blocks emitted before the JSON.
+    cleaned = re.sub(r"<think>.*?</think>", "", cleaned, flags=re.DOTALL).strip()
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
     if cleaned.endswith("```"):
         cleaned = re.sub(r"\s*```$", "", cleaned)
+    # If the model still wrapped its answer in prose, extract the first {...} block.
+    if not cleaned.startswith("{"):
+        m = re.search(r"\{.*\}", cleaned, re.DOTALL)
+        if m:
+            cleaned = m.group(0)
     return cleaned.strip()
 
 
@@ -451,6 +458,9 @@ async def call_groq_provider(
         "response_format": {"type": "json_object"},
         "temperature": 0.1,
         "max_tokens": 512,
+        # Disable thinking tokens on reasoning-capable models (Qwen3, etc.)
+        # to avoid <think>...</think> prefixes in JSON output and reduce latency.
+        "reasoning_effort": "none",
     }
     headers = {
         "Content-Type": "application/json",
