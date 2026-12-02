@@ -28,6 +28,7 @@ from app.schemas.device import (
 )
 from app.services.audit import record_audit_event
 from app.services.csv_import import parse_flexible_date, parse_strict_iso_date
+from app.services.data_quality import reconcile_data_quality_issues
 
 
 def to_device_response(device: Device, open_issue_count: int = 0) -> DeviceResponse:
@@ -162,6 +163,7 @@ def apply_device_update(
                 sug.review_status = "stale"
 
     db.commit()
+    reconcile_data_quality_issues(db)
     db.refresh(device)
     return device, changed
 
