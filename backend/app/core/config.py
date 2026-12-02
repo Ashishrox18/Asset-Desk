@@ -51,7 +51,7 @@ class Settings(BaseSettings):
 
     ai_provider: Literal["mock", "gemini", "groq"] = "mock"
     gemini_api_key: str = ""
-    ai_model: str = "gemini-2.0-flash"
+    ai_model: str = "gemini-2.5-flash"
     groq_api_key: str = ""
     groq_model: str = "qwen/qwen3.8-27b"
     ai_timeout_seconds: float = 12.0

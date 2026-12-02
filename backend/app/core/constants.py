@@ -50,6 +50,16 @@ STATUS_ALIASES: dict[str, str] = {
     "decommissioned": "Retired",
 }
 
+
+def status_bucket_members(canonical_status: str) -> list[str]:
+    """All lowercase raw spellings (including the canonical form) that belong to a status bucket."""
+    members = [canonical_status.lower()]
+    members.extend(alias for alias, bucket in STATUS_ALIASES.items() if bucket == canonical_status)
+    return members
+
+
+STATUS_BUCKETS: dict[str, list[str]] = {status: status_bucket_members(status) for status in CANONICAL_STATUSES}
+
 COUNTRY_ALIASES: dict[str, str] = {
     "de": "Germany",
     "deutschland": "Germany",

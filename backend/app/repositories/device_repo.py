@@ -7,7 +7,7 @@ from typing import Literal
 from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.constants import STATUS_ALIASES
+from app.core.constants import CANONICAL_STATUSES, STATUS_ALIASES, STATUS_BUCKETS
 from app.models.device import Device
 from app.models.quality import DataQualityIssue
 
@@ -72,7 +72,13 @@ def list_devices(
         stmt = stmt.where(Device.country == country.strip())
 
     if status and status.strip():
-        stmt = stmt.where(Device.status == status.strip())
+        bucket = normalize_status_bucket(status.strip())
+        variants = STATUS_BUCKETS.get(bucket)
+        if variants:
+            # Group all raw spellings ("Under repair", "in-use", ...) into the canonical bucket.
+            stmt = stmt.where(func.lower(Device.status).in_(variants))
+        else:
+            stmt = stmt.where(Device.status == status.strip())
 
     if device_type and device_type.strip():
         stmt = stmt.where(Device.device_type == device_type.strip())
@@ -136,7 +142,10 @@ def get_open_issue_counts_by_tag(db: Session, asset_tags: list[str]) -> dict[str
 
 def get_filter_options(db: Session) -> tuple[list[str], list[str], list[str]]:
     countries = sorted(set(db.scalars(select(Device.country).distinct()).all()))
-    statuses = sorted(set(db.scalars(select(Device.status).distinct()).all()))
+    raw_statuses = {raw.strip() for raw in db.scalars(select(Device.status).distinct()).all() if raw and raw.strip()}
+    canonical = {normalize_status_bucket(raw) for raw in raw_statuses}
+    statuses = [s for s in CANONICAL_STATUSES if s in canonical]
+    statuses.extend(sorted(canonical - set(CANONICAL_STATUSES)))
     device_types = sorted(set(db.scalars(select(Device.device_type).distinct()).all()))
     return countries, statuses, device_types
 

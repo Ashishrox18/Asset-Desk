@@ -79,20 +79,25 @@ Blindly overwriting source data hides underlying operational mistakes, while let
 Asset_Desk/
 ├── .github/workflows/ci.yml        # Automated CI for backend and frontend checks
 ├── .env.example                    # Safe environment variable template (no secrets)
+├── .python-version                 # Local Python version (3.12)
+├── runtime.txt                     # Vercel Python runtime pin (python3.12)
+├── vercel.json                     # Vercel build, SPA rewrites, and Python serverless function config
+├── api/index.py                    # Vercel serverless entrypoint exposing the FastAPI ASGI app
+├── package.json / requirements.txt # Root dependency manifests consumed by the Vercel build
 ├── data/devices_setA.csv           # Supplied 300-row dataset
 ├── docker-compose.yml              # One-command Postgres + Backend + Frontend startup
 ├── backend/
 │   ├── alembic/                    # Schema migrations (0001_initial_schema.py)
 │   ├── app/
-│   │   ├── api/routes/             # health, devices, dashboard, quality, suggestions, audit
+│   │   ├── api/routes/             # health, devices, dashboard, quality, suggestions, copilot, audit
 │   │   ├── core/                   # config, constants, structured error handlers
 │   │   ├── db/                     # SQLAlchemy base and session factory
 │   │   ├── models/                 # Device, DataQualityIssue, AISuggestion, AuditLog
 │   │   ├── repositories/           # Parameterized query, search, sort, pagination
 │   │   ├── schemas/                # Strict Pydantic v2 request/response contracts
-│   │   ├── services/               # csv_import, data_quality, ai_provider, suggestion_service
+│   │   ├── services/               # csv_import, data_quality, ai_provider, copilot_tools, suggestion_service
 │   │   └── main.py                 # FastAPI app factory & startup bootstrap
-│   ├── tests/                      # 10 isolated pytest tests covering DB, API, AI, approval
+│   ├── tests/                      # 16 isolated pytest tests covering DB, API, AI, approval
 │   ├── Dockerfile
 │   ├── entrypoint.sh               # Runs alembic upgrade head before uvicorn
 │   └── requirements.txt
@@ -168,13 +173,28 @@ See `.env.example` for all supported variables. Never commit `.env` or real API 
 | `AUTO_IMPORT_ON_STARTUP` | `true` | Automatically run idempotent CSV import at startup |
 | `AI_PROVIDER` | `mock` | `mock` (offline deterministic), `gemini`, or `groq` |
 | `GEMINI_API_KEY` | `""` | Google Gemini API key (required when `AI_PROVIDER=gemini`) |
-| `AI_MODEL` | `gemini-2.0-flash` | Gemini model identifier |
+| `AI_MODEL` | `gemini-2.5-flash` | Gemini model identifier (`gemini-2.0-flash` was shut down by Google on 2026-06-01) |
 | `GROQ_API_KEY` | `""` | Groq API key (required when `AI_PROVIDER=groq`) |
 | `GROQ_MODEL` | `qwen/qwen3.8-27b` | Groq chat completions model identifier |
 | `AI_TIMEOUT_SECONDS` | `12` | Upstream HTTP request timeout |
 | `AI_MAX_RETRIES` | `1` | Capped transient retry count for Gemini calls |
 | `CORS_ORIGINS` | `http://localhost:5173,...` | Comma-separated allowed CORS origins |
 | `VITE_API_BASE_URL` | `/api` | Frontend API prefix (proxied by Vite/Nginx) |
+
+---
+
+## 8b. Production Deployment (Vercel + Neon)
+
+The deployed stack is: Vite frontend (Vercel static), FastAPI backend (Vercel Python serverless function), and PostgreSQL (Neon free tier).
+
+Files that exist specifically for this deployment and are otherwise unused in local development:
+
+- `vercel.json` — build command, `frontend/dist` output, SPA rewrites, and the `api/index.py` function with bundled `backend/` sources
+- `api/index.py` — serverless entrypoint that puts `backend/` on `sys.path` and exposes the FastAPI ASGI app
+- `runtime.txt` / `.python-version` — pin the Python version (Vercel's builder reads `runtime.txt`; `.python-version` is for local tooling)
+- root `package.json` / `requirements.txt` — dependency manifests consumed by the Vercel build (the authoritative backend manifest is `backend/requirements.txt`)
+
+Deploy steps: import the repo in Vercel (framework preset "Other"), set `DATABASE_URL` to the Neon pooled connection string, and deploy. Startup auto-creates the schema and idempotently imports the bundled CSV.
 
 ---
 
@@ -208,6 +228,7 @@ Full interactive schema documentation is available at `/docs`.
 - `POST /api/ai/suggestions/{id}/approve` — Explicit human approval applying validated update + audit event
 - `POST /api/ai/suggestions/{id}/reject` — Explicit rejection leaving device untouched + audit event
 - `POST /api/ai/suggestions/bulk-approve` — Individual validation across selected pending suggestions
+- `POST /api/copilot/chat` — Natural-language assistant backed by 9 validated backend tools (`get_asset_summary`, `search_devices`, `get_device_details`, `get_data_quality_summary`, `get_data_quality_issues`, `get_warranty_summary`, `get_expiring_warranties`, `explain_device_issue`, `create_correction_suggestion`); read-only queries plus human-queue proposals, never raw SQL
 - `GET /api/audit-log` — Chronological mutation and review events
 
 ---
@@ -252,7 +273,7 @@ npm test        # Unit & API client tests via Node test runner
 - Zero hardcoded secrets; `.env` is ignored in `.gitignore` and `.env.example` contains placeholders only.
 - Parameterized SQLAlchemy ORM queries everywhere (zero raw string SQL interpolation).
 - Pydantic v2 request/response validation and React safe JSX text rendering (zero `dangerouslySetInnerHTML`, zero `eval`).
-- Authentication assumption: per the brief, Asset Desk assumes internal operations deployment behind corporate SSO/VPN; production deployment should enforce OIDC/JWT auth at the API gateway/dependency layer mapped to `AuditLog.actor`.
+- Authentication: this is a deliberate scope assumption on my part, not a brief requirement. Asset Desk is built for an internal operations deployment behind corporate SSO/VPN; since the brief did not specify auth, the API currently ships unauthenticated and production deployment should enforce OIDC/JWT auth at the API gateway/dependency layer mapped to `AuditLog.actor`.
 
 ---
 
@@ -267,5 +288,5 @@ npm test        # Unit & API client tests via Node test runner
 
 ## 15. Development Notes & AI Tool Attribution
 
-- **Approximate Build Effort:** Built iteratively across 12 incremental feature commits (~5–6 hours of focused engineering equivalent across backend, migrations, DQ rules, AI workflow, React UI, tests, Docker, and CI).
+- **Approximate Build Effort:** Built iteratively across 14 incremental feature commits (26 total on `main`, the remainder being deployment, CI, and documentation fixes; ~5–6 hours of focused engineering equivalent across backend, migrations, DQ rules, AI workflow, React UI, tests, Docker, and CI).
 - **AI Coding Tools Used:** Built with Antigravity AI engineering assistance for rapid boilerplate generation (SQLAlchemy models, Alembic migration, Tailwind enterprise components, and test scaffolding), with human-directed architectural review of schema boundaries, raw anomaly preservation, staleness guards, PII redaction, and verified live test runs.
