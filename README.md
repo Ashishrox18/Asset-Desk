@@ -4,6 +4,8 @@
 
 Asset Desk is a production-minded hardware inventory and data-quality platform built for global IT operations teams managing laptops, phones, monitors, and tablets across multiple countries. It automatically ingests raw asset records without silently discarding anomalies, surfaces deterministic data-quality findings, and lets operators review, approve, or reject structured AI correction proposals before any database field is changed.
 
+Deployed link: https://asset-desk-m7ck.vercel.app/
+
 ---
 
 ## 1. Problem Statement
