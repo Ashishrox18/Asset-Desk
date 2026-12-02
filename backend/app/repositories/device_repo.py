@@ -90,14 +90,10 @@ def list_devices(
         )
 
     if has_open_issues is True:
-        issue_tags = select(DataQualityIssue.asset_tag).where(
-            DataQualityIssue.resolution_status == "open"
-        )
+        issue_tags = select(DataQualityIssue.asset_tag).where(DataQualityIssue.resolution_status == "open")
         stmt = stmt.where(Device.asset_tag.in_(issue_tags))
     elif has_open_issues is False:
-        issue_tags = select(DataQualityIssue.asset_tag).where(
-            DataQualityIssue.resolution_status == "open"
-        )
+        issue_tags = select(DataQualityIssue.asset_tag).where(DataQualityIssue.resolution_status == "open")
         stmt = stmt.where(~Device.asset_tag.in_(issue_tags))
 
     count_stmt = select(func.count()).select_from(stmt.subquery())

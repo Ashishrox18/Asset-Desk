@@ -198,17 +198,12 @@ def get_dashboard_summary(db: Session) -> DashboardSummaryResponse:
             elif dev.warranty_end_parsed <= soon_cutoff:
                 warranty_soon += 1
 
-    open_issues = list(
-        db.scalars(select(DataQualityIssue).where(DataQualityIssue.resolution_status == "open")).all()
-    )
+    open_issues = list(db.scalars(select(DataQualityIssue).where(DataQualityIssue.resolution_status == "open")).all())
     devices_with_issues = len({issue.asset_tag for issue in open_issues})
     issue_type_counter = Counter(issue.issue_type for issue in open_issues)
 
     pending_suggestions = int(
-        db.scalar(
-            select(func.count(AISuggestion.id)).where(AISuggestion.review_status == "pending")
-        )
-        or 0
+        db.scalar(select(func.count(AISuggestion.id)).where(AISuggestion.review_status == "pending")) or 0
     )
 
     recent_devices = list(
@@ -227,16 +222,8 @@ def get_dashboard_summary(db: Session) -> DashboardSummaryResponse:
         pending_suggestions_count=pending_suggestions,
         warranty_expired_count=warranty_expired,
         warranty_expiring_90d_count=warranty_soon,
-        status_breakdown=[
-            CountItem(label=k, count=v) for k, v in status_counter.most_common()
-        ],
-        country_breakdown=[
-            CountItem(label=k, count=v) for k, v in country_counter.most_common()
-        ],
-        issue_type_breakdown=[
-            CountItem(label=k, count=v) for k, v in issue_type_counter.most_common()
-        ],
-        recent_updates=[
-            to_device_response(d, recent_counts.get(d.asset_tag, 0)) for d in recent_devices
-        ],
+        status_breakdown=[CountItem(label=k, count=v) for k, v in status_counter.most_common()],
+        country_breakdown=[CountItem(label=k, count=v) for k, v in country_counter.most_common()],
+        issue_type_breakdown=[CountItem(label=k, count=v) for k, v in issue_type_counter.most_common()],
+        recent_updates=[to_device_response(d, recent_counts.get(d.asset_tag, 0)) for d in recent_devices],
     )

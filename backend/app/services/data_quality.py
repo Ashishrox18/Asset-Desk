@@ -63,7 +63,9 @@ def evaluate_all_devices(devices: list[Device]) -> list[DetectedIssue]:
                     issue_type="missing_serial_number",
                     severity="high",
                     original_value=None,
-                    explanation="Hardware record is missing a manufacturer serial number for tracking and warranty claims.",
+                    explanation=(
+                        "Hardware record is missing a manufacturer serial number for tracking and warranty claims."
+                    ),
                     suggested_correction=None,
                 )
             )
@@ -93,7 +95,10 @@ def evaluate_all_devices(devices: list[Device]) -> list[DetectedIssue]:
                     issue_type="inconsistent_status",
                     severity="medium",
                     original_value=raw_status or None,
-                    explanation=f"Status '{raw_status}' does not match standard lifecycle values ({', '.join(CANONICAL_STATUSES)}).",
+                    explanation=(
+                        f"Status '{raw_status}' does not match standard lifecycle values "
+                        f"({', '.join(CANONICAL_STATUSES)})."
+                    ),
                     suggested_correction=canonical_status if canonical_status in CANONICAL_STATUSES else None,
                 )
             )
@@ -136,7 +141,10 @@ def evaluate_all_devices(devices: list[Device]) -> list[DetectedIssue]:
                     issue_type="inconsistent_country",
                     severity="medium",
                     original_value=raw_country or None,
-                    explanation=f"Country value '{raw_country}' uses an alias or non-standard casing instead of canonical country names.",
+                    explanation=(
+                        f"Country value '{raw_country}' uses an alias or non-standard casing "
+                        "instead of canonical country names."
+                    ),
                     suggested_correction=suggested_country,
                 )
             )
@@ -152,7 +160,10 @@ def evaluate_all_devices(devices: list[Device]) -> list[DetectedIssue]:
                     issue_type="inconsistent_manufacturer",
                     severity="low",
                     original_value=raw_mfg or None,
-                    explanation=f"Manufacturer '{raw_mfg}' varies from canonical vendor naming ({', '.join(CANONICAL_MANUFACTURERS)}).",
+                    explanation=(
+                        f"Manufacturer '{raw_mfg}' varies from canonical vendor naming "
+                        f"({', '.join(CANONICAL_MANUFACTURERS)})."
+                    ),
                     suggested_correction=suggested_mfg,
                 )
             )
@@ -168,7 +179,10 @@ def evaluate_all_devices(devices: list[Device]) -> list[DetectedIssue]:
                     issue_type="invalid_device_type",
                     severity="medium",
                     original_value=raw_type or None,
-                    explanation=f"Device type '{raw_type}' is not in canonical types ({', '.join(CANONICAL_DEVICE_TYPES)}).",
+                    explanation=(
+                        f"Device type '{raw_type}' is not in canonical types "
+                        f"({', '.join(CANONICAL_DEVICE_TYPES)})."
+                    ),
                     suggested_correction=norm_type if norm_type in CANONICAL_DEVICE_TYPES else None,
                 )
             )
@@ -218,9 +232,7 @@ def evaluate_all_devices(devices: list[Device]) -> list[DetectedIssue]:
                     issue_type="warranty_before_purchase",
                     severity="critical",
                     original_value=dev.warranty_end,
-                    explanation=(
-                        f"Warranty end ({dev.warranty_end}) precedes purchase date ({dev.purchase_date})."
-                    ),
+                    explanation=(f"Warranty end ({dev.warranty_end}) precedes purchase date ({dev.purchase_date})."),
                     suggested_correction=est_warranty.isoformat(),
                 )
             )
@@ -336,8 +348,7 @@ def list_quality_issues(
         sev_counts[item.severity] += 1
 
     grouped_by_type = [
-        {"issue_type": itype, "severity": sev, "count": cnt}
-        for (itype, sev), cnt in type_counts.most_common()
+        {"issue_type": itype, "severity": sev, "count": cnt} for (itype, sev), cnt in type_counts.most_common()
     ]
     grouped_by_severity = [
         {"severity": sev, "count": sev_counts.get(sev, 0)}

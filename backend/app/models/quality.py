@@ -33,12 +33,8 @@ class DataQualityIssue(Base):
     original_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     explanation: Mapped[str] = mapped_column(Text, nullable=False)
     suggested_correction: Mapped[str | None] = mapped_column(Text, nullable=True)
-    resolution_status: Mapped[str] = mapped_column(
-        String(24), nullable=False, default="open", index=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utc_now
-    )
+    resolution_status: Mapped[str] = mapped_column(String(24), nullable=False, default="open", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
     )
@@ -73,14 +69,10 @@ class AISuggestion(Base):
     model_name: Mapped[str] = mapped_column(String(64), nullable=False)
     is_mock: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     validation_status: Mapped[str] = mapped_column(String(24), nullable=False, default="valid")
-    review_status: Mapped[str] = mapped_column(
-        String(24), nullable=False, default="pending", index=True
-    )
+    review_status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending", index=True)
     reviewed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utc_now, index=True
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, index=True)
 
     device = relationship("Device", back_populates="suggestions")
 
@@ -95,6 +87,4 @@ class AuditLog(Base):
     asset_tag: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     actor: Mapped[str] = mapped_column(String(64), nullable=False, default="system")
     details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utc_now, index=True
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, index=True)

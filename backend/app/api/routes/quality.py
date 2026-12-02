@@ -22,9 +22,7 @@ router = APIRouter(prefix="/data-quality", tags=["data-quality"])
 
 @router.get("/issues", response_model=IssueListResponse)
 def read_issues(
-    resolution_status: Literal["open", "approved", "rejected", "resolved", "all"] = Query(
-        default="open"
-    ),
+    resolution_status: Literal["open", "approved", "rejected", "resolved", "all"] = Query(default="open"),
     severity: Literal["critical", "high", "medium", "low"] | None = Query(default=None),
     issue_type: str | None = Query(default=None, max_length=64),
     asset_tag: str | None = Query(default=None, max_length=32),

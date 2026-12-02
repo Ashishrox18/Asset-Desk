@@ -56,9 +56,7 @@ class DeviceUpdateRequest(BaseModel):
             return None
         cleaned = value.strip().lower()
         if cleaned not in CANONICAL_DEVICE_TYPES:
-            raise ValueError(
-                f"Device type must be one of: {', '.join(CANONICAL_DEVICE_TYPES)}"
-            )
+            raise ValueError(f"Device type must be one of: {', '.join(CANONICAL_DEVICE_TYPES)}")
         return cleaned
 
     @field_validator("status")
@@ -68,9 +66,7 @@ class DeviceUpdateRequest(BaseModel):
             return None
         cleaned = value.strip()
         if cleaned not in CANONICAL_STATUSES:
-            raise ValueError(
-                f"Status must be one of: {', '.join(CANONICAL_STATUSES)}"
-            )
+            raise ValueError(f"Status must be one of: {', '.join(CANONICAL_STATUSES)}")
         return cleaned
 
     @field_validator("purchase_date", "warranty_end")

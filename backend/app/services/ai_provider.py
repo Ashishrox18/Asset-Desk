@@ -153,7 +153,8 @@ def generate_mock_proposal(device: Device, issue: DataQualityIssue) -> ProviderR
     elif issue.issue_type == "unexpected_assigned_user":
         suggested = ""
         reason = (
-            f"Device lifecycle state is '{device.status}'; clearing stale assignee '{orig}' prevents inaccurate custody records."
+            f"Device lifecycle state is '{device.status}'; clearing stale assignee '{orig}' "
+            "prevents inaccurate custody records."
         )
         confidence = 0.88
 
@@ -179,7 +180,10 @@ def generate_mock_proposal(device: Device, issue: DataQualityIssue) -> ProviderR
     elif issue.issue_type == "invalid_cost":
         if device.cost is not None and device.cost < 0:
             suggested = str(int(abs(device.cost)))
-            reason = f"Negative cost ({orig}) appears to be a sign-entry typo; proposing positive amount {suggested}. Verify procurement receipt."
+            reason = (
+                f"Negative cost ({orig}) appears to be a sign-entry typo; "
+                f"proposing positive amount {suggested}. Verify procurement receipt."
+            )
             confidence = 0.76
         else:
             suggested = None
@@ -198,7 +202,9 @@ def generate_mock_proposal(device: Device, issue: DataQualityIssue) -> ProviderR
 
     elif issue.issue_type == "missing_assigned_user":
         suggested = None
-        reason = "Active 'In Use' asset is missing a custodian; AI refuses to guess employee names—verify MDM/HR roster."
+        reason = (
+            "Active 'In Use' asset is missing a custodian; AI refuses to guess employee names—verify MDM/HR roster."
+        )
         confidence = 0.15
 
     else:
