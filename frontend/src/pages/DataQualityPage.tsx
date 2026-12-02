@@ -7,8 +7,17 @@ import {
   ExternalLink,
   CheckCheck,
   Info,
+  Search,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
-import type { AISuggestion, DataQualityIssue, IssueListResponse } from '../types/asset';
+import type {
+  AISuggestion,
+  DataQualityCommandSummary,
+  DataQualityIssue,
+  IssueListResponse,
+  PaginationMeta,
+} from '../types/asset';
 import { api } from '../api/client';
 import { SeverityBadge } from '../components/StatusBadge';
 import { formatIssueTypeLabel, getConfidenceBadgeLabel } from '../utils/validation';
@@ -24,8 +33,22 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
   onDataUpdated,
   onNotify,
 }) => {
+  const [dqSummary, setDqSummary] = useState<DataQualityCommandSummary | null>(null);
   const [issueData, setIssueData] = useState<IssueListResponse | null>(null);
+
+  // Paginated AI Suggestion Queue state
   const [suggestions, setSuggestions] = useState<AISuggestion[]>([]);
+  const [sugPagination, setSugPagination] = useState<PaginationMeta>({
+    page: 1,
+    page_size: 20,
+    total_items: 0,
+    total_pages: 1,
+  });
+  const [sugStatusFilter, setSugStatusFilter] = useState<string>('pending');
+  const [sugIssueTypeFilter, setSugIssueTypeFilter] = useState<string>('');
+  const [sugSearch, setSugSearch] = useState<string>('');
+  const [sugPage, setSugPage] = useState<number>(1);
+
   const [resolutionTab, setResolutionTab] = useState<'open' | 'approved' | 'rejected' | 'resolved'>('open');
   const [severityFilter, setSeverityFilter] = useState<string>('');
   const [issueTypeFilter, setIssueTypeFilter] = useState<string>('');
@@ -37,20 +60,20 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadWorkspace = async () => {
+  const loadIssuesAndSummary = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [issuesRes, suggestionsRes] = await Promise.all([
+      const [summaryRes, issuesRes] = await Promise.all([
+        api.getQualitySummary(),
         api.getIssues({
           resolution_status: resolutionTab,
           severity: severityFilter || undefined,
           issue_type: issueTypeFilter || undefined,
         }),
-        api.getSuggestions({ review_status: 'pending' }),
       ]);
+      setDqSummary(summaryRes);
       setIssueData(issuesRes);
-      setSuggestions(suggestionsRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data quality workspace.');
     } finally {
@@ -58,10 +81,35 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
     }
   };
 
+  const loadQueue = async () => {
+    try {
+      const queueRes = await api.getSuggestionsQueue({
+        review_status: sugStatusFilter,
+        issue_type: sugIssueTypeFilter || undefined,
+        search: sugSearch || undefined,
+        page: sugPage,
+        page_size: 20,
+      });
+      setSuggestions(queueRes.items);
+      setSugPagination(queueRes.pagination);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load AI suggestion queue.');
+    }
+  };
+
   useEffect(() => {
-    loadWorkspace();
+    loadIssuesAndSummary();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolutionTab, severityFilter, issueTypeFilter]);
+
+  useEffect(() => {
+    loadQueue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sugStatusFilter, sugIssueTypeFilter, sugSearch, sugPage]);
+
+  const reloadAll = async () => {
+    await Promise.all([loadIssuesAndSummary(), loadQueue()]);
+  };
 
   const handleRunScan = async () => {
     setScanning(true);
@@ -71,7 +119,7 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
         'success',
         `Validation scan complete: ${res.total_detected} issues active (${res.resolved} resolved).`
       );
-      await loadWorkspace();
+      await reloadAll();
       onDataUpdated();
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Validation scan failed.');
@@ -84,7 +132,7 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
     setGenerating(true);
     try {
       const payload =
-        issueIds && issueIds.length > 0 ? { issue_ids: issueIds, limit: 20 } : { limit: 10 };
+        issueIds && issueIds.length > 0 ? { issue_ids: issueIds, limit: 25 } : { limit: 20 };
       const res = await api.generateSuggestions(payload);
       if (res.errors.length > 0) {
         onNotify('error', res.errors[0].message);
@@ -95,7 +143,9 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
         );
       }
       setSelectedIssueIds([]);
-      await loadWorkspace();
+      setSugStatusFilter('pending');
+      setSugPage(1);
+      await reloadAll();
       onDataUpdated();
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Failed to generate AI suggestions.');
@@ -109,11 +159,11 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
       await api.approveSuggestion(suggestionId);
       onNotify('success', 'Correction approved and applied to device record.');
       setSelectedSuggestionIds((prev) => prev.filter((id) => id !== suggestionId));
-      await loadWorkspace();
+      await reloadAll();
       onDataUpdated();
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Approval failed.');
-      await loadWorkspace();
+      await reloadAll();
     }
   };
 
@@ -122,7 +172,7 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
       await api.rejectSuggestion(suggestionId);
       onNotify('success', 'Suggestion rejected. Device record remains unchanged.');
       setSelectedSuggestionIds((prev) => prev.filter((id) => id !== suggestionId));
-      await loadWorkspace();
+      await reloadAll();
       onDataUpdated();
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Rejection failed.');
@@ -142,7 +192,7 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
         onNotify('success', `Bulk approved ${res.approved_ids.length} validated correction(s).`);
       }
       setSelectedSuggestionIds([]);
-      await loadWorkspace();
+      await reloadAll();
       onDataUpdated();
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Bulk approval failed.');
@@ -161,7 +211,88 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
     );
   };
 
-  const validPendingSuggestions = suggestions.filter((s) => s.validation_status === 'valid');
+  const validPendingSuggestions = suggestions.filter(
+    (s) => s.review_status === 'pending' && s.validation_status === 'valid'
+  );
+
+  const commandMetrics = dqSummary
+    ? [
+        {
+          label: 'Total Open',
+          value: dqSummary.total_open,
+          onClick: () => {
+            setResolutionTab('open');
+            setSeverityFilter('');
+            setIssueTypeFilter('');
+          },
+        },
+        {
+          label: 'Critical',
+          value: dqSummary.critical_open,
+          tone: 'red',
+          onClick: () => {
+            setResolutionTab('open');
+            setSeverityFilter('critical');
+            setIssueTypeFilter('');
+          },
+        },
+        {
+          label: 'Dup. Serials',
+          value: dqSummary.duplicate_serial_number,
+          onClick: () => {
+            setResolutionTab('open');
+            setSeverityFilter('');
+            setIssueTypeFilter('duplicate_serial_number');
+          },
+        },
+        {
+          label: 'Missing Serials',
+          value: dqSummary.missing_serial_number,
+          onClick: () => {
+            setResolutionTab('open');
+            setSeverityFilter('');
+            setIssueTypeFilter('missing_serial_number');
+          },
+        },
+        {
+          label: 'Country Variants',
+          value: dqSummary.inconsistent_country,
+          onClick: () => {
+            setResolutionTab('open');
+            setSeverityFilter('');
+            setIssueTypeFilter('inconsistent_country');
+          },
+        },
+        {
+          label: 'Invalid Warranty',
+          value: dqSummary.warranty_before_purchase,
+          onClick: () => {
+            setResolutionTab('open');
+            setSeverityFilter('');
+            setIssueTypeFilter('warranty_before_purchase');
+          },
+        },
+        {
+          label: 'Resolved / Fixed',
+          value: dqSummary.resolved_count + dqSummary.approved_count,
+          tone: 'green',
+          onClick: () => {
+            setResolutionTab('resolved');
+            setSeverityFilter('');
+            setIssueTypeFilter('');
+          },
+        },
+        {
+          label: 'Awaiting Review',
+          value: dqSummary.awaiting_review,
+          tone: 'blue',
+          onClick: () => {
+            setSugStatusFilter('pending');
+            setSugPage(1);
+          },
+        },
+      ]
+    : [];
 
   return (
     <div className="space-y-6">
@@ -169,10 +300,10 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Data Quality & AI Review Workspace
+            Data Quality Command Center
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Deterministic rules flag issues; AI proposes schema-validated fixes requiring explicit human approval.
+            Actionable quality metrics, deterministic validation, and paginated human-in-the-loop AI review.
           </p>
         </div>
 
@@ -200,10 +331,39 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
               ? 'Generating...'
               : selectedIssueIds.length > 0
               ? `Generate AI Fixes (${selectedIssueIds.length})`
-              : 'Generate AI Suggestions (Next 10)'}
+              : 'Generate Next 20 Suggestions'}
           </button>
         </div>
       </div>
+
+      {/* Command Center Metrics Grid */}
+      {commandMetrics.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          {commandMetrics.map((m) => (
+            <button
+              key={m.label}
+              type="button"
+              onClick={m.onClick}
+              className="text-left bg-white border border-slate-200 rounded-xl p-3.5 hover:border-blue-300 transition-colors"
+            >
+              <div className="text-[11px] font-medium text-slate-500 truncate">{m.label}</div>
+              <div
+                className={`text-xl font-semibold mt-1 ${
+                  m.tone === 'red'
+                    ? 'text-red-700'
+                    : m.tone === 'green'
+                    ? 'text-emerald-700'
+                    : m.tone === 'blue'
+                    ? 'text-blue-700'
+                    : 'text-slate-900'
+                }`}
+              >
+                {m.value}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && (
         <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
@@ -211,48 +371,109 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
         </div>
       )}
 
-      {/* Pending AI Review Queue */}
-      <section aria-label="Pending AI Suggestions Queue" className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              AI Correction Review Queue ({suggestions.length} pending)
-            </h2>
-            <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-              <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              Confidence levels indicate heuristic rule/model match quality, not calibrated statistical probabilities.
-            </p>
+      {/* Paginated AI Review Queue */}
+      <section aria-label="AI Suggestions Review Queue" className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 space-y-3 bg-slate-50/70">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                AI Correction Review Queue ({sugPagination.total_items} matching)
+              </h2>
+              <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                Confidence levels indicate heuristic rule/model match quality, not calibrated probabilities.
+              </p>
+            </div>
+
+            {selectedSuggestionIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setBulkConfirmOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+              >
+                <CheckCheck className="w-4 h-4" />
+                Bulk Approve Selected ({selectedSuggestionIds.length})
+              </button>
+            )}
           </div>
 
-          {selectedSuggestionIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setBulkConfirmOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
-            >
-              <CheckCheck className="w-4 h-4" />
-              Bulk Approve Selected ({selectedSuggestionIds.length})
-            </button>
-          )}
+          {/* Queue Filters Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['pending', 'approved', 'rejected', 'stale', 'all'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => {
+                    setSugStatusFilter(status);
+                    setSugPage(1);
+                    setSelectedSuggestionIds([]);
+                  }}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md capitalize border ${
+                    sugStatusFilter === status
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  aria-label="Search suggestions by asset tag"
+                  value={sugSearch}
+                  onChange={(e) => {
+                    setSugSearch(e.target.value);
+                    setSugPage(1);
+                  }}
+                  placeholder="Filter by tag (e.g. AD-1003)"
+                  className="pl-8 pr-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md font-mono"
+                />
+              </div>
+
+              <select
+                aria-label="Filter suggestions by issue type"
+                value={sugIssueTypeFilter}
+                onChange={(e) => {
+                  setSugIssueTypeFilter(e.target.value);
+                  setSugPage(1);
+                }}
+                className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md text-slate-700"
+              >
+                <option value="">All Issue Types</option>
+                {issueData?.grouped_by_type.map((g) => (
+                  <option key={g.issue_type} value={g.issue_type}>
+                    {formatIssueTypeLabel(g.issue_type)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
 
         {suggestions.length === 0 ? (
           <div className="p-6 text-center text-sm text-slate-500">
-            No pending AI proposals in the review queue. Select issues below and click{' '}
-            <strong>Generate AI Suggestions</strong>.
+            No AI proposals match this queue filter. Select issues below and click{' '}
+            <strong>Generate AI Fixes</strong>.
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
             {suggestions.map((sug) => {
               const confMeta = getConfidenceBadgeLabel(sug.confidence);
               const isValidAutoApply = sug.validation_status === 'valid';
+              const isPending = sug.review_status === 'pending';
               return (
                 <div
                   key={sug.id}
                   className="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/60"
                 >
                   <div className="flex items-start gap-3 flex-1">
-                    {isValidAutoApply && (
+                    {isPending && isValidAutoApply && (
                       <input
                         type="checkbox"
                         aria-label={`Select suggestion for ${sug.asset_tag}`}
@@ -273,6 +494,9 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
                         </button>
                         <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono">
                           {sug.field_name}
+                        </span>
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 capitalize">
+                          {sug.review_status}
                         </span>
                         <span
                           className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
@@ -314,37 +538,69 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 pl-7 lg:pl-0">
-                    {isValidAutoApply ? (
+                  {isPending && (
+                    <div className="flex items-center gap-2 shrink-0 pl-7 lg:pl-0">
+                      {isValidAutoApply ? (
+                        <button
+                          type="button"
+                          onClick={() => handleApprove(sug.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Approve
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onOpenDevice(sug.asset_tag)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100"
+                        >
+                          Edit Manually
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleApprove(sug.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+                        onClick={() => handleReject(sug.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        Approve
+                        <XCircle className="w-3.5 h-3.5" />
+                        Reject
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onOpenDevice(sug.asset_tag)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100"
-                      >
-                        Edit Manually
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleReject(sug.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      Reject
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Queue Pagination Footer */}
+        {sugPagination.total_pages > 1 && (
+          <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs text-slate-600">
+            <span>
+              Page <strong>{sugPagination.page}</strong> of{' '}
+              <strong>{sugPagination.total_pages}</strong> ({sugPagination.total_items} suggestions)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={sugPagination.page <= 1}
+                onClick={() => setSugPage((p) => Math.max(1, p - 1))}
+                aria-label="Previous suggestion page"
+                className="p-1.5 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                disabled={sugPagination.page >= sugPagination.total_pages}
+                onClick={() => setSugPage((p) => p + 1)}
+                aria-label="Next suggestion page"
+                className="p-1.5 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -452,7 +708,7 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
                   </td>
                 </tr>
               ) : (
-                issueData.items.slice(0, 100).map((issue: DataQualityIssue) => (
+                issueData.items.slice(0, 150).map((issue: DataQualityIssue) => (
                   <tr key={issue.id} className="hover:bg-slate-50/70">
                     {resolutionTab === 'open' && (
                       <td className="px-4 py-3">
@@ -529,8 +785,9 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
             </h3>
             <p className="text-sm text-slate-600">
               You are about to approve <strong>{selectedSuggestionIds.length}</strong> validated AI
-              suggestion(s) (out of {validPendingSuggestions.length} auto-applicable items in queue).
-              Each change will run through backend validation and be logged to the audit trail.
+              suggestion(s) (out of {validPendingSuggestions.length} auto-applicable items on this
+              page). Each change will run through backend validation and be logged to the audit
+              trail.
             </p>
             <div className="flex justify-end gap-2">
               <button

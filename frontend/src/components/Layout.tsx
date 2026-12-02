@@ -9,6 +9,7 @@ import {
   Menu,
   X,
   Bot,
+  MessageSquare,
 } from 'lucide-react';
 import type { HealthInfo, NavSection } from '../types/asset';
 
@@ -52,6 +53,7 @@ export const Layout: React.FC<LayoutProps> = ({
       badge: openIssuesCount > 0 ? openIssuesCount : undefined,
       badgeTone: 'amber',
     },
+    { id: 'copilot', label: 'Copilot', icon: <MessageSquare className="w-4 h-4" /> },
     {
       id: 'warranty',
       label: 'Warranty',

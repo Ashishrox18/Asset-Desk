@@ -8,6 +8,44 @@ interface SettingsAuditPageProps {
   onOpenDevice: (assetTag: string) => void;
 }
 
+function extractAuditSummary(entry: AuditLogEntry): {
+  field: string;
+  previous: string;
+  next: string;
+} {
+  const details = entry.details || {};
+  const changes = details.changes as Record<string, { old?: unknown; new?: unknown }> | undefined;
+  if (changes && typeof changes === 'object') {
+    const entries = Object.entries(changes);
+    if (entries.length > 0) {
+      const [fieldName, diff] = entries[0];
+      return {
+        field: entries.length > 1 ? `${fieldName} (+${entries.length - 1})` : fieldName,
+        previous: diff?.old !== undefined && diff?.old !== null ? String(diff.old) : '(blank)',
+        next: diff?.new !== undefined && diff?.new !== null ? String(diff.new) : '(blank)',
+      };
+    }
+  }
+  if (typeof details.field_name === 'string') {
+    return {
+      field: details.field_name,
+      previous: '—',
+      next:
+        details.rejected_value !== undefined
+          ? `Rejected: ${String(details.rejected_value)}`
+          : `Queued (${String(details.validation_status ?? 'pending')})`,
+    };
+  }
+  if (entry.action === 'import_completed') {
+    return {
+      field: 'csv_import',
+      previous: '0',
+      next: `${String(details.imported_count ?? 0)} imported`,
+    };
+  }
+  return { field: '—', previous: '—', next: '—' };
+}
+
 export const SettingsAuditPage: React.FC<SettingsAuditPageProps> = ({
   health,
   onOpenDevice,
@@ -38,14 +76,27 @@ export const SettingsAuditPage: React.FC<SettingsAuditPageProps> = ({
     loadLogs(filterTag);
   };
 
+  const getActionBadge = (action: string) => {
+    if (action === 'suggestion_approved') {
+      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+    }
+    if (action === 'device_updated') {
+      return 'bg-blue-50 text-blue-800 border-blue-200';
+    }
+    if (action === 'suggestion_rejected') {
+      return 'bg-red-50 text-red-700 border-red-200';
+    }
+    return 'bg-slate-100 text-slate-700 border-slate-200';
+  };
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-          System Configuration & Audit Log
+          System Configuration & Audit History
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Runtime health diagnostics, AI provider mode instructions, and full mutation auditability.
+          Runtime health diagnostics, AI provider mode, and structured audit trail distinguishing AI approvals from manual edits.
         </p>
       </div>
 
@@ -92,12 +143,12 @@ export const SettingsAuditPage: React.FC<SettingsAuditPageProps> = ({
         </div>
       </div>
 
-      {/* Audit Log */}
+      {/* Structured Audit Log */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <History className="w-4 h-4 text-slate-500" />
-            <h2 className="text-base font-semibold text-slate-900">Recent Audit Events</h2>
+            <h2 className="text-base font-semibold text-slate-900">Audit History</h2>
           </div>
           <form onSubmit={handleFilterSubmit} className="flex items-center gap-2">
             <input
@@ -121,53 +172,74 @@ export const SettingsAuditPage: React.FC<SettingsAuditPageProps> = ({
             <thead className="bg-slate-50 uppercase text-slate-500 border-b border-slate-200">
               <tr>
                 <th className="px-4 py-3 font-medium">Timestamp</th>
-                <th className="px-4 py-3 font-medium">Action</th>
+                <th className="px-4 py-3 font-medium">Action Type</th>
                 <th className="px-4 py-3 font-medium">Asset Tag</th>
+                <th className="px-4 py-3 font-medium">Field Changed</th>
+                <th className="px-4 py-3 font-medium">Previous Value</th>
+                <th className="px-4 py-3 font-medium">New Value</th>
                 <th className="px-4 py-3 font-medium">Actor</th>
-                <th className="px-4 py-3 font-medium">Details</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="p-6 text-center text-slate-500">
-                    Loading audit log...
+                  <td colSpan={7} className="p-6 text-center text-slate-500">
+                    Loading audit history...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-6 text-center text-slate-500">
+                  <td colSpan={7} className="p-6 text-center text-slate-500">
                     No audit entries found.
                   </td>
                 </tr>
               ) : (
-                logs.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 whitespace-nowrap text-slate-500">
-                      {new Date(entry.created_at).toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap font-medium text-slate-800 capitalize">
-                      {entry.action.replace(/_/g, ' ')}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap font-mono">
-                      {entry.asset_tag ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenDevice(entry.asset_tag!)}
-                          className="text-blue-700 font-semibold hover:underline"
+                logs.map((entry) => {
+                  const summary = extractAuditSummary(entry);
+                  return (
+                    <tr key={entry.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 whitespace-nowrap text-slate-500">
+                        {new Date(entry.created_at).toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`px-2 py-0.5 rounded border text-[11px] font-medium capitalize ${getActionBadge(
+                            entry.action
+                          )}`}
                         >
-                          {entry.asset_tag}
-                        </button>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-slate-700">{entry.actor}</td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-slate-600 max-w-md truncate">
-                      {JSON.stringify(entry.details)}
-                    </td>
-                  </tr>
-                ))
+                          {entry.action === 'suggestion_approved'
+                            ? 'AI Approval'
+                            : entry.action === 'device_updated'
+                            ? 'Manual Edit'
+                            : entry.action.replace(/_/g, ' ')}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono">
+                        {entry.asset_tag ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDevice(entry.asset_tag!)}
+                            className="text-blue-700 font-semibold hover:underline"
+                          >
+                            {entry.asset_tag}
+                          </button>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-slate-700">
+                        {summary.field}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-slate-500">
+                        {summary.previous}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-slate-900 font-medium">
+                        {summary.next}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-slate-600">{entry.actor}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

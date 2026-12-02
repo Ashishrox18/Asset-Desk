@@ -6,9 +6,11 @@ import { ToastMessage, ToastStack } from './components/Toast';
 import { OverviewPage } from './pages/OverviewPage';
 import { DevicesPage } from './pages/DevicesPage';
 import { DataQualityPage } from './pages/DataQualityPage';
+import { CopilotPage } from './pages/CopilotPage';
 import { WarrantyPage } from './pages/WarrantyPage';
 import { SettingsAuditPage } from './pages/SettingsAuditPage';
 import type {
+  CopilotContext,
   DashboardSummary,
   Device,
   DeviceFilterOptions,
@@ -54,6 +56,7 @@ export function App() {
   const [devicesError, setDevicesError] = useState<string | null>(null);
 
   const [selectedAssetTag, setSelectedAssetTag] = useState<string | null>(null);
+  const [copilotContext, setCopilotContext] = useState<CopilotContext | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const pushToast = useCallback((type: 'success' | 'error', text: string) => {
@@ -178,6 +181,17 @@ export function App() {
           />
         )}
 
+        {section === 'copilot' && (
+          <CopilotPage
+            context={copilotContext}
+            onClearContext={() => setCopilotContext(null)}
+            onOpenDevice={setSelectedAssetTag}
+            onNavigate={setSection}
+            onDataUpdated={refreshAllData}
+            onNotify={pushToast}
+          />
+        )}
+
         {section === 'warranty' && <WarrantyPage onOpenDevice={setSelectedAssetTag} />}
 
         {section === 'settings' && (
@@ -189,6 +203,11 @@ export function App() {
         assetTag={selectedAssetTag}
         onClose={() => setSelectedAssetTag(null)}
         onDeviceChanged={refreshAllData}
+        onAskCopilot={(tag) => {
+          setCopilotContext({ active_section: 'devices', selected_asset_tag: tag });
+          setSelectedAssetTag(null);
+          setSection('copilot');
+        }}
         onNotify={pushToast}
       />
 

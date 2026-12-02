@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   History,
   Info,
+  MessageSquare,
 } from 'lucide-react';
 import type {
   AISuggestion,
@@ -30,6 +31,7 @@ interface DeviceDetailDrawerProps {
   assetTag: string | null;
   onClose: () => void;
   onDeviceChanged: () => void;
+  onAskCopilot: (assetTag: string) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
 }
 
@@ -37,6 +39,7 @@ export const DeviceDetailDrawer: React.FC<DeviceDetailDrawerProps> = ({
   assetTag,
   onClose,
   onDeviceChanged,
+  onAskCopilot,
   onNotify,
 }) => {
   const [device, setDevice] = useState<Device | null>(null);
@@ -228,14 +231,26 @@ export const DeviceDetailDrawer: React.FC<DeviceDetailDrawerProps> = ({
               </p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={attemptClose}
-            aria-label="Close device drawer"
-            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {device && (
+              <button
+                type="button"
+                onClick={() => onAskCopilot(device.asset_tag)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                Ask Copilot
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={attemptClose}
+              aria-label="Close device drawer"
+              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Drawer Tabs */}

@@ -1,7 +1,10 @@
 import type {
   AISuggestion,
   AuditLogEntry,
+  CopilotChatResponse,
+  CopilotContext,
   DashboardSummary,
+  DataQualityCommandSummary,
   Device,
   DeviceFilterOptions,
   DeviceListResponse,
@@ -9,6 +12,8 @@ import type {
   GenerateSuggestionsResponse,
   HealthInfo,
   IssueListResponse,
+  SuggestionQueueResponse,
+  WarrantyOverview,
 } from '../types/asset';
 
 const API_BASE = (import.meta.env?.VITE_API_BASE_URL as string | undefined) || '/api';
@@ -57,7 +62,12 @@ export interface DeviceQueryParams {
   country?: string;
   status?: string;
   device_type?: string;
-  warranty_state?: 'expired' | 'expiring_soon' | 'active';
+  warranty_state?:
+    | 'expired'
+    | 'expiring_soon'
+    | 'active'
+    | 'missing_or_invalid'
+    | 'invalid_relationship';
   has_open_issues?: boolean;
   sort_by?: string;
   sort_order?: 'asc' | 'desc';
@@ -154,4 +164,32 @@ export const api = {
     if (params?.limit) qs.set('limit', String(params.limit));
     return request<AuditLogEntry[]>(`/audit-log?${qs.toString()}`);
   },
+
+  getQualitySummary: () => request<DataQualityCommandSummary>('/data-quality/summary'),
+
+  getWarrantySummary: () => request<WarrantyOverview>('/data-quality/warranty-summary'),
+
+  getSuggestionsQueue: (params: {
+    review_status?: string;
+    issue_type?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    return request<SuggestionQueueResponse>(`/ai/suggestions/queue?${qs.toString()}`);
+  },
+
+  copilotChat: (payload: {
+    message: string;
+    history?: { role: 'user' | 'assistant'; content: string }[];
+    context?: CopilotContext;
+  }) =>
+    request<CopilotChatResponse>('/copilot/chat', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

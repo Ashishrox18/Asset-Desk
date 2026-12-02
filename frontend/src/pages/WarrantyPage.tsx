@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarClock, AlertCircle } from 'lucide-react';
-import type { Device } from '../types/asset';
+import type { Device, WarrantyOverview } from '../types/asset';
 import { api } from '../api/client';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatCurrency } from '../utils/validation';
@@ -9,8 +9,16 @@ interface WarrantyPageProps {
   onOpenDevice: (assetTag: string) => void;
 }
 
+type WarrantyTab =
+  | 'expired'
+  | 'expiring_soon'
+  | 'active'
+  | 'invalid_relationship'
+  | 'missing_or_invalid';
+
 export const WarrantyPage: React.FC<WarrantyPageProps> = ({ onOpenDevice }) => {
-  const [tab, setTab] = useState<'expired' | 'expiring_soon'>('expired');
+  const [tab, setTab] = useState<WarrantyTab>('expired');
+  const [overview, setOverview] = useState<WarrantyOverview | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -21,15 +29,19 @@ export const WarrantyPage: React.FC<WarrantyPageProps> = ({ onOpenDevice }) => {
       setLoading(true);
       setError(null);
       try {
-        const res = await api.getDevices({
-          warranty_state: tab,
-          sort_by: 'warranty_end',
-          sort_order: tab === 'expired' ? 'desc' : 'asc',
-          page: 1,
-          page_size: 100,
-        });
-        setDevices(res.items);
-        setTotal(res.pagination.total_items);
+        const [ovRes, devRes] = await Promise.all([
+          api.getWarrantySummary(),
+          api.getDevices({
+            warranty_state: tab,
+            sort_by: 'warranty_end',
+            sort_order: tab === 'expired' ? 'desc' : 'asc',
+            page: 1,
+            page_size: 100,
+          }),
+        ]);
+        setOverview(ovRes);
+        setDevices(devRes.items);
+        setTotal(devRes.pagination.total_items);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load warranty records.');
       } finally {
@@ -39,43 +51,62 @@ export const WarrantyPage: React.FC<WarrantyPageProps> = ({ onOpenDevice }) => {
     fetchWarranty();
   }, [tab]);
 
+  const tabs: { id: WarrantyTab; label: string; count?: number; tone: string }[] = [
+    { id: 'expired', label: 'Expired', count: overview?.expired, tone: 'red' },
+    { id: 'expiring_soon', label: 'Expiring (90d)', count: overview?.expiring_soon, tone: 'amber' },
+    { id: 'active', label: 'Healthy', count: overview?.healthy, tone: 'green' },
+    {
+      id: 'invalid_relationship',
+      label: 'Invalid Date Relationship',
+      count: overview?.invalid_relationship,
+      tone: 'red',
+    },
+    {
+      id: 'missing_or_invalid',
+      label: 'Missing / Non-ISO Date',
+      count: overview?.missing_or_invalid_date,
+      tone: 'slate',
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Warranty Risk & Lifecycle Tracking
+            Warranty Intelligence & Lifecycle
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Monitor expired hardware support contracts and upcoming 90-day renewals.
+            Track expired contracts, upcoming 90-day renewals, healthy coverage, and date anomalies.
           </p>
         </div>
-        <div className="text-sm font-medium text-slate-700">{total} devices in view</div>
+        <div className="text-sm font-medium text-slate-700">{total} devices in category</div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('expired')}
-          className={`px-3.5 py-2 text-sm font-medium rounded-lg border transition-colors ${
-            tab === 'expired'
-              ? 'bg-red-50 text-red-700 border-red-200'
-              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          Expired Warranties
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('expiring_soon')}
-          className={`px-3.5 py-2 text-sm font-medium rounded-lg border transition-colors ${
-            tab === 'expiring_soon'
-              ? 'bg-amber-50 text-amber-800 border-amber-200'
-              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          Expiring Within 90 Days
-        </button>
+      {/* Category Tabs with real counts */}
+      <div className="flex flex-wrap items-center gap-2">
+        {tabs.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors inline-flex items-center gap-2 ${
+                active
+                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span>{item.label}</span>
+              {item.count !== undefined && (
+                <span className="px-1.5 py-0.5 text-xs rounded bg-slate-100 text-slate-700 font-semibold">
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {error && (
@@ -110,7 +141,7 @@ export const WarrantyPage: React.FC<WarrantyPageProps> = ({ onOpenDevice }) => {
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-slate-500">
                     <CalendarClock className="w-6 h-6 text-slate-400 mx-auto mb-2" />
-                    No devices found in this warranty window.
+                    No devices found in this warranty category.
                   </td>
                 </tr>
               ) : (
@@ -136,7 +167,7 @@ export const WarrantyPage: React.FC<WarrantyPageProps> = ({ onOpenDevice }) => {
                     <td className="px-4 py-3 font-mono text-xs text-slate-600">
                       {dev.purchase_date}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-red-700">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-800">
                       {dev.warranty_end}
                     </td>
                     <td className="px-4 py-3 text-slate-700">{formatCurrency(dev.cost)}</td>
