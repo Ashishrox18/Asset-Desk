@@ -1,0 +1,46 @@
+name: Asset Desk CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Lint backend with ruff
+        run: ruff check app/ tests/
+      - name: Run backend pytest suite
+        run: pytest -v
+
+  frontend-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript check & production build
+        run: npm run build
+      - name: Lint frontend
+        run: npm run lint
+      - name: Run frontend tests
+        run: npm test
