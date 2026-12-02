@@ -34,7 +34,7 @@ def db_session(tmp_path: Path) -> Generator[Session, None, None]:
 
 
 @pytest.fixture()
-def client(tmp_path: Path) -> Generator[TestClient, None, None]:
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
     db_file = tmp_path / "api_test.db"
     engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(bind=engine)
@@ -43,6 +43,11 @@ def client(tmp_path: Path) -> Generator[TestClient, None, None]:
     with TestingSessionLocal() as seed_session:
         import_devices_from_csv(seed_session, CSV_PATH)
         reconcile_data_quality_issues(seed_session)
+
+    # Prevent FastAPI lifespan from touching external Neon/dev DB during isolated tests
+    import app.main as app_main
+
+    monkeypatch.setattr(app_main, "bootstrap_initial_data", lambda: None)
 
     def override_get_db() -> Generator[Session, None, None]:
         db = TestingSessionLocal()

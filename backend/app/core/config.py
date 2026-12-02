@@ -8,11 +8,21 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def normalize_sqlalchemy_url(raw_url: str) -> str:
+    """Normalize postgres:// or postgresql:// URLs to SQLAlchemy psycopg3 driver."""
+    cleaned = raw_url.strip().strip('"').strip("'")
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    return cleaned
+
+
 class Settings(BaseSettings):
     """Typed runtime settings for Asset Desk backend."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env", "../.env.local", ".env.local"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -21,6 +31,7 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
 
     database_url: str = "sqlite:///./asset_desk.db"
+    database_url_unpooled: str = ""
     csv_data_path: str = ""
     auto_import_on_startup: bool = True
 
@@ -59,6 +70,17 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        """Pooled connection URL for application traffic."""
+        return normalize_sqlalchemy_url(self.database_url)
+
+    @property
+    def sqlalchemy_migration_url(self) -> str:
+        """Direct (unpooled) connection URL for Alembic migrations when available."""
+        raw = self.database_url_unpooled.strip() or self.database_url
+        return normalize_sqlalchemy_url(raw)
 
     @property
     def effective_ai_provider(self) -> Literal["mock", "gemini", "groq"]:

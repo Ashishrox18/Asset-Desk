@@ -10,7 +10,7 @@ from app.core.config import get_settings
 
 
 def build_engine(database_url: str | None = None) -> Engine:
-    url = database_url or get_settings().database_url
+    url = database_url or get_settings().sqlalchemy_database_url
     connect_args: dict[str, Any] = {}
     engine_kwargs: dict[str, Any] = {"future": True}
 
@@ -18,6 +18,7 @@ def build_engine(database_url: str | None = None) -> Engine:
         connect_args["check_same_thread"] = False
     else:
         engine_kwargs["pool_pre_ping"] = True
+        engine_kwargs["pool_recycle"] = 300
 
     eng = create_engine(url, connect_args=connect_args, **engine_kwargs)
 
