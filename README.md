@@ -217,7 +217,7 @@ Full interactive schema documentation is available at `/docs`.
 - `GET /api/health` — DB status, AI provider mode (`mock` vs `gemini`), and asset count
 - `GET /api/dashboard/summary` — Status counts, country breakdown, quality summary, warranty risks, recent updates
 - `GET /api/devices/filters` — Distinct countries, statuses, and device types for UI dropdowns
-- `GET /api/devices` — Search, filter (`country`, `status`, `device_type`, `warranty_state`, `has_open_issues`), sort, and paginate
+- `GET /api/devices` — Search, filter (`country`, `status`, `device_type`, `warranty_state`, `has_open_issues`), sort, and paginate. Status and country filters match canonical buckets, so `status=In Use` also matches raw `in-use`/`Assigned` rows and `country=Germany` also matches `DE`/`germany` rows; responses keep raw values so flagged anomalies stay visible
 - `GET /api/devices/{asset_tag}` — Full single device record + open issue count + warranty state
 - `PATCH /api/devices/{asset_tag}` — Validated manual edit + stale-suggestion handling + audit logging + DQ re-scan
 - `GET /api/data-quality/issues` — Filterable and grouped (`issue_type`, `severity`) findings

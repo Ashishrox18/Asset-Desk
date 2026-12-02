@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.constants import COUNTRY_BUCKETS
 from app.models.device import Device
 from app.services.csv_import import import_devices_from_csv
 
@@ -53,7 +54,17 @@ def test_device_search_and_filters(client: TestClient) -> None:
     assert res_filter.status_code == 200
     filtered = res_filter.json()["items"]
     assert len(filtered) > 0
-    assert all(d["country"] == "Germany" and d["device_type"] == "laptop" and d["status"] == "In Use" for d in filtered)
+    # Filters group raw spellings into canonical buckets ("DE" belongs to the Germany bucket),
+    # while responses keep raw values so operators can see flagged anomalies.
+    germany_bucket = set(COUNTRY_BUCKETS["Germany"])
+    assert all(
+        d["country"].strip().lower() in germany_bucket
+        and d["device_type"] == "laptop"
+        and d["status"] == "In Use"
+        for d in filtered
+    )
+    # Raw-spelling rows (e.g. country "DE") must be found by the canonical filter.
+    assert any(d["country"] != "Germany" for d in filtered)
 
 
 def test_device_detail_and_not_found(client: TestClient) -> None:

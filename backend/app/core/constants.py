@@ -92,6 +92,16 @@ COUNTRY_ALIASES: dict[str, str] = {
     "australia": "Australia",
 }
 
+
+def _alias_members(alias_map: dict[str, str]) -> dict[str, list[str]]:
+    members: dict[str, list[str]] = {}
+    for alias, bucket in alias_map.items():
+        members.setdefault(bucket, []).append(alias)
+    return members
+
+
+COUNTRY_BUCKETS: dict[str, list[str]] = _alias_members(COUNTRY_ALIASES)
+
 MANUFACTURER_ALIASES: dict[str, str] = {
     "hp": "HP",
     "hp inc": "HP",

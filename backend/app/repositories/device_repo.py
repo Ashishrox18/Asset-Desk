@@ -7,7 +7,14 @@ from typing import Literal
 from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.constants import CANONICAL_STATUSES, STATUS_ALIASES, STATUS_BUCKETS
+from app.core.constants import (
+    CANONICAL_COUNTRIES,
+    CANONICAL_STATUSES,
+    COUNTRY_ALIASES,
+    COUNTRY_BUCKETS,
+    STATUS_ALIASES,
+    STATUS_BUCKETS,
+)
 from app.models.device import Device
 from app.models.quality import DataQualityIssue
 
@@ -69,7 +76,13 @@ def list_devices(
         )
 
     if country and country.strip():
-        stmt = stmt.where(Device.country == country.strip())
+        country_bucket = COUNTRY_ALIASES.get(country.strip().lower(), country.strip())
+        country_variants = COUNTRY_BUCKETS.get(country_bucket)
+        if country_variants:
+            # Group raw spellings ("DE", "Espana", "france") into the canonical country bucket.
+            stmt = stmt.where(func.lower(Device.country).in_(country_variants))
+        else:
+            stmt = stmt.where(Device.country == country.strip())
 
     if status and status.strip():
         bucket = normalize_status_bucket(status.strip())
@@ -141,7 +154,10 @@ def get_open_issue_counts_by_tag(db: Session, asset_tags: list[str]) -> dict[str
 
 
 def get_filter_options(db: Session) -> tuple[list[str], list[str], list[str]]:
-    countries = sorted(set(db.scalars(select(Device.country).distinct()).all()))
+    raw_countries = {raw.strip() for raw in db.scalars(select(Device.country).distinct()).all() if raw and raw.strip()}
+    canonical_countries = {COUNTRY_ALIASES.get(raw.lower(), raw) for raw in raw_countries}
+    countries = [c for c in CANONICAL_COUNTRIES if c in canonical_countries]
+    countries.extend(sorted(canonical_countries - set(CANONICAL_COUNTRIES)))
     raw_statuses = {raw.strip() for raw in db.scalars(select(Device.status).distinct()).all() if raw and raw.strip()}
     canonical = {normalize_status_bucket(raw) for raw in raw_statuses}
     statuses = [s for s in CANONICAL_STATUSES if s in canonical]
