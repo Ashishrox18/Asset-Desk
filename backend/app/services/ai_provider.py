@@ -81,15 +81,21 @@ def validate_proposal_against_issue(
         return False, "manual_review_required"
 
     if proposal.field == "status":
+        if val is None:
+            return False, "manual_review_required"
         if val not in CANONICAL_STATUSES:
             return False, f"Suggested status '{val}' is not a valid canonical status."
 
     elif proposal.field == "country":
-        if not val or val not in CANONICAL_COUNTRIES:
+        if val is None:
+            return False, "manual_review_required"
+        if val not in CANONICAL_COUNTRIES:
             return False, f"Suggested country '{val}' is not in canonical country catalog."
 
     elif proposal.field == "manufacturer":
-        if not val or val not in CANONICAL_MANUFACTURERS:
+        if val is None:
+            return False, "manual_review_required"
+        if val not in CANONICAL_MANUFACTURERS:
             return False, f"Suggested manufacturer '{val}' is not in canonical vendor catalog."
 
     elif proposal.field in {"purchase_date", "warranty_end"}:
