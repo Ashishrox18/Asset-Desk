@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.schemas.quality import (
     AISuggestionResponse,
@@ -43,8 +44,9 @@ def read_suggestions(
 async def create_suggestions(
     payload: GenerateSuggestionsRequest,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> GenerateSuggestionsResponse:
-    return await generate_ai_suggestions(db, payload)
+    return await generate_ai_suggestions(db, payload, settings=settings)
 
 
 @router.post("/bulk-approve")

@@ -164,9 +164,11 @@ See `.env.example` for all supported variables. Never commit `.env` or real API 
 | `DATABASE_URL` | `sqlite:///./asset_desk.db` | SQLAlchemy DB connection string (PostgreSQL in Compose) |
 | `CSV_DATA_PATH` | `./data/devices_setA.csv` | Path to supplied hardware asset CSV |
 | `AUTO_IMPORT_ON_STARTUP` | `true` | Automatically run idempotent CSV import at startup |
-| `AI_PROVIDER` | `mock` | `mock` (offline deterministic) or `gemini` |
-| `GEMINI_API_KEY` | `""` | Google Gemini API key (required only when `AI_PROVIDER=gemini`) |
+| `AI_PROVIDER` | `mock` | `mock` (offline deterministic), `gemini`, or `groq` |
+| `GEMINI_API_KEY` | `""` | Google Gemini API key (required when `AI_PROVIDER=gemini`) |
 | `AI_MODEL` | `gemini-2.0-flash` | Gemini model identifier |
+| `GROQ_API_KEY` | `""` | Groq API key (required when `AI_PROVIDER=groq`) |
+| `GROQ_MODEL` | `qwen/qwen3.8-27b` | Groq chat completions model identifier |
 | `AI_TIMEOUT_SECONDS` | `12` | Upstream HTTP request timeout |
 | `AI_MAX_RETRIES` | `1` | Capped transient retry count for Gemini calls |
 | `CORS_ORIGINS` | `http://localhost:5173,...` | Comma-separated allowed CORS origins |

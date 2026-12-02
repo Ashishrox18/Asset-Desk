@@ -180,8 +180,7 @@ def evaluate_all_devices(devices: list[Device]) -> list[DetectedIssue]:
                     severity="medium",
                     original_value=raw_type or None,
                     explanation=(
-                        f"Device type '{raw_type}' is not in canonical types "
-                        f"({', '.join(CANONICAL_DEVICE_TYPES)})."
+                        f"Device type '{raw_type}' is not in canonical types ({', '.join(CANONICAL_DEVICE_TYPES)})."
                     ),
                     suggested_correction=norm_type if norm_type in CANONICAL_DEVICE_TYPES else None,
                 )

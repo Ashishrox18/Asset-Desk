@@ -1,4 +1,4 @@
-"""AI Data-Quality Assistant providers (Gemini API + deterministic mock mode)."""
+"""AI Data-Quality Assistant providers (Groq, Google Gemini, and deterministic mock mode)."""
 
 import asyncio
 import json
@@ -6,6 +6,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 
 import httpx
 from pydantic import ValidationError
@@ -62,7 +63,6 @@ def validate_proposal_against_issue(
 
     val = proposal.suggested_value
 
-    # Issues that require physical audit/invoice lookup should never accept fabricated guesses
     if issue.issue_type in {"missing_serial_number", "duplicate_serial_number", "missing_assigned_user"}:
         if val is not None and str(val).strip() != "":
             return False, "AI is not permitted to invent serial numbers or employee assignments."
@@ -232,7 +232,6 @@ def generate_mock_proposal(device: Device, issue: DataQualityIssue) -> ProviderR
 
 def _build_minimal_gemini_prompt(device: Device, issue: DataQualityIssue) -> str:
     """Construct minimal non-PII JSON-mode prompt without sending sensitive employee names."""
-    # Privacy guard: redact employee names before calling external LLM
     assigned_indicator = "[REDACTED_PRESENT]" if device.assigned_to else "[EMPTY]"
     context = {
         "asset_tag": device.asset_tag,
@@ -261,8 +260,121 @@ def _build_minimal_gemini_prompt(device: Device, issue: DataQualityIssue) -> str
         "You are an enterprise IT asset data-quality assistant. Propose ONE strict JSON correction "
         "for the given device field issue. Never invent serial numbers, employee names, or missing zero costs "
         "(return suggested_value: null with low confidence if manual verification is required). "
+        'When clearing unexpected_assigned_user, return suggested_value as empty string "". '
         "Required JSON keys: asset_tag, field, original_value, suggested_value, reason, confidence (0..1).\n\n"
         f"INPUT:\n{json.dumps(context)}"
+    )
+
+
+def _parse_and_validate_text_output(
+    text_out: str,
+    *,
+    device: Device,
+    issue: DataQualityIssue,
+    provider: str,
+    model: str,
+) -> ProviderResult:
+    try:
+        parsed_dict = json.loads(_strip_json_fences(text_out))
+        if parsed_dict.get("suggested_value") is not None and not isinstance(parsed_dict.get("suggested_value"), str):
+            parsed_dict["suggested_value"] = str(parsed_dict["suggested_value"])
+        if parsed_dict.get("original_value") is not None and not isinstance(parsed_dict.get("original_value"), str):
+            parsed_dict["original_value"] = str(parsed_dict["original_value"])
+        proposal = AIProposalPayload.model_validate(parsed_dict)
+    except (TypeError, json.JSONDecodeError, ValidationError) as exc:
+        raise AppError(
+            "AI_INVALID_OUTPUT",
+            "AI provider returned malformed or schema-invalid JSON output.",
+            status_code=502,
+            details={"reason": str(exc)[:180]},
+        ) from exc
+
+    is_valid, validation_label = validate_proposal_against_issue(proposal, device, issue)
+    if not is_valid and validation_label != "manual_review_required":
+        raise AppError(
+            "AI_INVALID_OUTPUT",
+            f"AI proposal failed backend safety validation: {validation_label}",
+            status_code=422,
+        )
+
+    return ProviderResult(
+        proposal=proposal,
+        provider=provider,
+        model_name=model,
+        is_mock=False,
+        validation_status="valid" if is_valid else "manual_review_required",
+    )
+
+
+async def _post_with_retries(
+    *,
+    url: str,
+    headers: dict[str, str],
+    body: dict[str, Any],
+    provider_label: str,
+    settings: Settings,
+) -> dict[str, Any]:
+    attempts = 1 + max(0, min(settings.ai_max_retries, 2))
+    last_error: Exception | None = None
+
+    async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
+        for attempt in range(attempts):
+            try:
+                response = await client.post(url, headers=headers, json=body)
+            except httpx.TimeoutException as exc:
+                last_error = exc
+                logger.warning("%s request timed out on attempt %s", provider_label, attempt + 1)
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(0.5)
+                    continue
+                raise AppError(
+                    "AI_TIMEOUT",
+                    "AI provider timed out while generating correction suggestion.",
+                    status_code=504,
+                ) from exc
+            except httpx.HTTPError as exc:
+                last_error = exc
+                logger.warning("%s network failure: %s", provider_label, exc.__class__.__name__)
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(0.5)
+                    continue
+                raise AppError(
+                    "AI_UNAVAILABLE",
+                    "AI provider service is currently unreachable.",
+                    status_code=503,
+                ) from exc
+
+            if response.status_code == 429:
+                raise AppError(
+                    "AI_RATE_LIMITED",
+                    "AI provider rate limit exceeded. Please try again shortly or switch to mock mode.",
+                    status_code=429,
+                )
+            if response.status_code >= 500 and attempt + 1 < attempts:
+                await asyncio.sleep(0.5)
+                continue
+            if response.status_code >= 400:
+                logger.error("%s API error status=%s", provider_label, response.status_code)
+                raise AppError(
+                    "AI_UNAVAILABLE",
+                    "AI provider rejected the request or is unavailable.",
+                    status_code=502,
+                )
+
+            try:
+                return response.json()  # type: ignore[no-any-return]
+            except (ValueError, json.JSONDecodeError) as exc:
+                raise AppError(
+                    "AI_INVALID_OUTPUT",
+                    "AI provider returned unreadable response payload.",
+                    status_code=502,
+                ) from exc
+
+    raise AppError(
+        "AI_UNAVAILABLE",
+        "AI provider failed to respond after retry.",
+        status_code=503,
+        details={"error": last_error.__class__.__name__ if last_error else "unknown"},
     )
 
 
@@ -287,92 +399,86 @@ async def call_gemini_provider(
             "maxOutputTokens": 512,
         },
     }
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+
+    raw_json = await _post_with_retries(
+        url=url,
+        headers=headers,
+        body=body,
+        provider_label="Gemini",
+        settings=settings,
+    )
+    try:
+        text_out = raw_json["candidates"][0]["content"]["parts"][0]["text"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise AppError(
+            "AI_INVALID_OUTPUT",
+            "AI provider returned malformed or schema-invalid JSON output.",
+            status_code=502,
+        ) from exc
+
+    return _parse_and_validate_text_output(
+        text_out,
+        device=device,
+        issue=issue,
+        provider="gemini",
+        model=model,
+    )
+
+
+async def call_groq_provider(
+    device: Device,
+    issue: DataQualityIssue,
+    settings: Settings,
+) -> ProviderResult:
+    """Call Groq OpenAI-compatible chat completions API in strict JSON object mode."""
+    api_key = settings.groq_api_key.strip()
+    if not api_key:
+        raise AppError("AI_CONFIG_ERROR", "Groq API key is not configured.")
+
+    model = settings.groq_model or "qwen/qwen3.8-27b"
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    prompt = _build_minimal_gemini_prompt(device, issue)
+    body = {
+        "model": model,
+        "messages": [
+            {
+                "role": "system",
+                "content": "You output ONLY strict JSON matching the requested schema. No extra prose.",
+            },
+            {"role": "user", "content": prompt},
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.1,
+        "max_tokens": 512,
+    }
     headers = {
         "Content-Type": "application/json",
-        "x-goog-api-key": api_key,
+        "Authorization": f"Bearer {api_key}",
     }
 
-    attempts = 1 + max(0, min(settings.ai_max_retries, 2))
-    last_error: Exception | None = None
+    raw_json = await _post_with_retries(
+        url=url,
+        headers=headers,
+        body=body,
+        provider_label="Groq",
+        settings=settings,
+    )
+    try:
+        text_out = raw_json["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise AppError(
+            "AI_INVALID_OUTPUT",
+            "AI provider returned malformed or schema-invalid JSON output.",
+            status_code=502,
+        ) from exc
 
-    async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
-        for attempt in range(attempts):
-            try:
-                response = await client.post(url, headers=headers, json=body)
-            except httpx.TimeoutException as exc:
-                last_error = exc
-                logger.warning("Gemini request timed out on attempt %s", attempt + 1)
-                if attempt + 1 < attempts:
-                    await asyncio.sleep(0.5)
-                    continue
-                raise AppError(
-                    "AI_TIMEOUT",
-                    "AI provider timed out while generating correction suggestion.",
-                    status_code=504,
-                ) from exc
-            except httpx.HTTPError as exc:
-                last_error = exc
-                logger.warning("Gemini network failure: %s", exc.__class__.__name__)
-                if attempt + 1 < attempts:
-                    await asyncio.sleep(0.5)
-                    continue
-                raise AppError(
-                    "AI_UNAVAILABLE",
-                    "AI provider service is currently unreachable.",
-                    status_code=503,
-                ) from exc
-
-            if response.status_code == 429:
-                raise AppError(
-                    "AI_RATE_LIMITED",
-                    "AI provider rate limit exceeded. Please try again shortly or switch to mock mode.",
-                    status_code=429,
-                )
-            if response.status_code >= 500 and attempt + 1 < attempts:
-                await asyncio.sleep(0.5)
-                continue
-            if response.status_code >= 400:
-                logger.error("Gemini API error status=%s", response.status_code)
-                raise AppError(
-                    "AI_UNAVAILABLE",
-                    "AI provider rejected the request or is unavailable.",
-                    status_code=502,
-                )
-
-            try:
-                raw_json = response.json()
-                text_out = raw_json["candidates"][0]["content"]["parts"][0]["text"]
-                parsed_dict = json.loads(_strip_json_fences(text_out))
-                proposal = AIProposalPayload.model_validate(parsed_dict)
-            except (KeyError, IndexError, TypeError, json.JSONDecodeError, ValidationError) as exc:
-                raise AppError(
-                    "AI_INVALID_OUTPUT",
-                    "AI provider returned malformed or schema-invalid JSON output.",
-                    status_code=502,
-                    details={"reason": str(exc)[:180]},
-                ) from exc
-
-            is_valid, validation_label = validate_proposal_against_issue(proposal, device, issue)
-            if not is_valid and validation_label != "manual_review_required":
-                raise AppError(
-                    "AI_INVALID_OUTPUT",
-                    f"AI proposal failed backend safety validation: {validation_label}",
-                    status_code=422,
-                )
-
-            return ProviderResult(
-                proposal=proposal,
-                provider="gemini",
-                model_name=model,
-                is_mock=False,
-                validation_status="valid" if is_valid else "manual_review_required",
-            )
-
-    raise AppError(
-        "AI_UNAVAILABLE",
-        "AI provider failed to respond after retry.",
-        status_code=503,
-        details={"error": last_error.__class__.__name__ if last_error else "unknown"},
+    return _parse_and_validate_text_output(
+        text_out,
+        device=device,
+        issue=issue,
+        provider="groq",
+        model=model,
     )
 
 
@@ -383,6 +489,9 @@ async def generate_suggestion_for_issue(
 ) -> ProviderResult:
     """Dispatch issue correction generation to configured AI provider or deterministic mock."""
     cfg = settings or get_settings()
-    if cfg.effective_ai_provider == "gemini":
+    provider = cfg.effective_ai_provider
+    if provider == "gemini":
         return await call_gemini_provider(device, issue, cfg)
+    if provider == "groq":
+        return await call_groq_provider(device, issue, cfg)
     return generate_mock_proposal(device, issue)

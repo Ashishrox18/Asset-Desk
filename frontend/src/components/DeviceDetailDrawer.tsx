@@ -644,7 +644,9 @@ export const DeviceDetailDrawer: React.FC<DeviceDetailDrawerProps> = ({
                                   {sug.field_name}
                                 </span>
                                 <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                                  {sug.is_mock ? 'Mock AI' : `Gemini (${sug.model_name})`}
+                                  {sug.is_mock
+                                    ? 'Mock AI'
+                                    : `${sug.provider.toUpperCase()} · ${sug.model_name}`}
                                 </span>
                               </div>
                               <span className="font-medium capitalize text-slate-700">

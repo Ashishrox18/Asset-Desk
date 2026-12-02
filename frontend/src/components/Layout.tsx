@@ -125,7 +125,9 @@ export const Layout: React.FC<LayoutProps> = ({
           <span>
             AI Mode:{' '}
             {health?.ai_is_mock === false ? (
-              <span className="text-emerald-700 font-semibold">Gemini Live</span>
+              <span className="text-emerald-700 font-semibold capitalize">
+                {health.ai_provider} Live
+              </span>
             ) : (
               <span className="text-slate-800 font-semibold">Mock (Offline Safe)</span>
             )}
@@ -209,7 +211,9 @@ export const Layout: React.FC<LayoutProps> = ({
                   health?.ai_is_mock === false ? 'bg-emerald-600' : 'bg-slate-500'
                 }`}
               />
-              {health?.ai_is_mock === false ? 'Gemini Active' : 'Mock AI Mode'}
+              {health?.ai_is_mock === false
+                ? `${health.ai_provider.toUpperCase()} Live`
+                : 'Mock AI Mode'}
             </span>
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
               <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center">

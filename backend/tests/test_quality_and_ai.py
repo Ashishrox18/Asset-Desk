@@ -16,6 +16,7 @@ from app.schemas.quality import AIProposalPayload
 from app.services.ai_provider import (
     _build_minimal_gemini_prompt,
     call_gemini_provider,
+    call_groq_provider,
     validate_proposal_against_issue,
 )
 from app.services.data_quality import reconcile_data_quality_issues
@@ -91,9 +92,7 @@ def test_ai_proposal_validation_blocks_unsafe_or_irrelevant_suggestions(db_sessi
         reason="Guess",
         confidence=0.8,
     )
-    ok_serial, msg_serial = validate_proposal_against_issue(
-        fabricated_serial, serial_dev, serial_issue
-    )
+    ok_serial, msg_serial = validate_proposal_against_issue(fabricated_serial, serial_dev, serial_issue)
     assert not ok_serial
     assert "not permitted to invent" in msg_serial.lower()
 
@@ -104,9 +103,7 @@ async def test_gemini_provider_handles_timeout_and_malformed_json(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     device = db_session.scalar(select(Device).where(Device.asset_tag == "AD-1003"))
-    issue = db_session.scalar(
-        select(DataQualityIssue).where(DataQualityIssue.asset_tag == "AD-1003")
-    )
+    issue = db_session.scalar(select(DataQualityIssue).where(DataQualityIssue.asset_tag == "AD-1003"))
     assert device is not None and issue is not None
 
     # Confirm employee names are redacted from external LLM prompt
@@ -134,11 +131,7 @@ async def test_gemini_provider_handles_timeout_and_malformed_json(
     async def mock_bad_json(*_args, **_kwargs):
         return httpx.Response(
             200,
-            json={
-                "candidates": [
-                    {"content": {"parts": [{"text": "NOT VALID JSON {"}]}}
-                ]
-            },
+            json={"candidates": [{"content": {"parts": [{"text": "NOT VALID JSON {"}]}}]},
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", mock_bad_json)
@@ -169,6 +162,55 @@ async def test_gemini_provider_handles_timeout_and_malformed_json(
     assert res.is_mock is False
     assert res.provider == "gemini"
     assert res.proposal.suggested_value == "Germany"
+
+
+@pytest.mark.asyncio
+async def test_groq_provider_parses_structured_json_and_handles_rate_limit(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    device = db_session.scalar(select(Device).where(Device.asset_tag == "AD-1003"))
+    issue = db_session.scalar(select(DataQualityIssue).where(DataQualityIssue.asset_tag == "AD-1003"))
+    assert device is not None and issue is not None
+
+    cfg = Settings(
+        ai_provider="groq",
+        groq_api_key="test-fake-groq-key",
+        groq_model="qwen/qwen3.8-27b",
+        ai_max_retries=0,
+    )
+
+    valid_payload = json.dumps(
+        {
+            "asset_tag": "AD-1003",
+            "field": "country",
+            "original_value": "DE",
+            "suggested_value": "Germany",
+            "reason": "Normalized ISO alias DE to Germany.",
+            "confidence": 0.97,
+        }
+    )
+
+    async def mock_valid_groq(*_args, **_kwargs):
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": valid_payload}}]},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_valid_groq)
+    res = await call_groq_provider(device, issue, cfg)
+    assert res.is_mock is False
+    assert res.provider == "groq"
+    assert res.model_name == "qwen/qwen3.8-27b"
+    assert res.proposal.suggested_value == "Germany"
+
+    async def mock_rate_limit(*_args, **_kwargs):
+        return httpx.Response(429, json={"error": {"message": "Rate limit"}})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_rate_limit)
+    with pytest.raises(AppError) as rl_err:
+        await call_groq_provider(device, issue, cfg)
+    assert rl_err.value.code == "AI_RATE_LIMITED"
 
 
 def test_human_approval_rejection_stale_guard_and_audit_log(client: TestClient) -> None:
@@ -229,9 +271,7 @@ def test_human_approval_rejection_stale_guard_and_audit_log(client: TestClient) 
     # 5. Verify Audit Log entries
     audit_res = client.get("/api/audit-log?limit=20").json()
     actions = {a["action"] for a in audit_res}
-    assert {"suggestion_generated", "suggestion_approved", "suggestion_rejected", "device_updated"}.issubset(
-        actions
-    )
+    assert {"suggestion_generated", "suggestion_approved", "suggestion_rejected", "device_updated"}.issubset(actions)
     assert any(isinstance(a, AuditLog) or "action" in a for a in audit_res)
     assert any(s["id"] == sug_3["id"] for s in client.get("/api/ai/suggestions?review_status=stale").json())
     assert AISuggestion is not None

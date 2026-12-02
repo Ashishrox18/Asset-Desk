@@ -70,12 +70,13 @@ export const SettingsAuditPage: React.FC<SettingsAuditPageProps> = ({
             AI Provider Mode
           </div>
           <div className="text-lg font-semibold text-slate-900">
-            {health?.ai_is_mock === false ? 'Google Gemini Live' : 'Deterministic Mock Mode'}
+            {health?.ai_is_mock === false
+              ? `${health.ai_provider.toUpperCase()} Live Provider`
+              : 'Deterministic Mock Mode'}
           </div>
           <p className="text-xs text-slate-500">
-            Configure <code className="font-mono bg-slate-100 px-1 rounded">AI_PROVIDER=gemini</code>{' '}
-            &amp; <code className="font-mono bg-slate-100 px-1 rounded">GEMINI_API_KEY</code> in{' '}
-            <code className="font-mono bg-slate-100 px-1 rounded">.env</code> to switch.
+            Configure <code className="font-mono bg-slate-100 px-1 rounded">AI_PROVIDER=groq|gemini</code>{' '}
+            and your API key in <code className="font-mono bg-slate-100 px-1 rounded">.env</code> to switch.
           </p>
         </div>
 

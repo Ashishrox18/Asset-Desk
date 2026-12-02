@@ -52,11 +52,13 @@ def client(tmp_path: Path) -> Generator[TestClient, None, None]:
 
     def override_settings() -> Settings:
         return Settings(
+            _env_file=None,
             database_url=f"sqlite:///{db_file}",
             csv_data_path=str(CSV_PATH),
             auto_import_on_startup=False,
             ai_provider="mock",
             gemini_api_key="",
+            groq_api_key="",
         )
 
     app = create_app()

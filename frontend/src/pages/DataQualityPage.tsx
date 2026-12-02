@@ -281,7 +281,9 @@ export const DataQualityPage: React.FC<DataQualityPageProps> = ({
                               : 'bg-blue-50 text-blue-700 border-blue-200'
                           }`}
                         >
-                          {sug.is_mock ? 'Mock-Generated' : `Gemini · ${sug.model_name}`}
+                          {sug.is_mock
+                            ? 'Mock-Generated'
+                            : `${sug.provider.toUpperCase()} · ${sug.model_name}`}
                         </span>
                         <span
                           className={`text-[11px] font-medium px-2 py-0.5 rounded border ${

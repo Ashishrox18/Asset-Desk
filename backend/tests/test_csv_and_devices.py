@@ -53,10 +53,7 @@ def test_device_search_and_filters(client: TestClient) -> None:
     assert res_filter.status_code == 200
     filtered = res_filter.json()["items"]
     assert len(filtered) > 0
-    assert all(
-        d["country"] == "Germany" and d["device_type"] == "laptop" and d["status"] == "In Use"
-        for d in filtered
-    )
+    assert all(d["country"] == "Germany" and d["device_type"] == "laptop" and d["status"] == "In Use" for d in filtered)
 
 
 def test_device_detail_and_not_found(client: TestClient) -> None:

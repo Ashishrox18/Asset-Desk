@@ -38,9 +38,11 @@ class Settings(BaseSettings):
                 return candidate
         return Path("data/devices_setA.csv")
 
-    ai_provider: Literal["mock", "gemini"] = "mock"
+    ai_provider: Literal["mock", "gemini", "groq"] = "mock"
     gemini_api_key: str = ""
     ai_model: str = "gemini-2.0-flash"
+    groq_api_key: str = ""
+    groq_model: str = "qwen/qwen3.8-27b"
     ai_timeout_seconds: float = 12.0
     ai_max_retries: int = 1
 
@@ -52,16 +54,18 @@ class Settings(BaseSettings):
         if not value:
             return "mock"
         cleaned = str(value).strip().lower()
-        return cleaned if cleaned in {"mock", "gemini"} else "mock"
+        return cleaned if cleaned in {"mock", "gemini", "groq"} else "mock"
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
-    def effective_ai_provider(self) -> Literal["mock", "gemini"]:
+    def effective_ai_provider(self) -> Literal["mock", "gemini", "groq"]:
         if self.ai_provider == "gemini" and self.gemini_api_key.strip():
             return "gemini"
+        if self.ai_provider == "groq" and self.groq_api_key.strip():
+            return "groq"
         return "mock"
 
 
